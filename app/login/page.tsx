@@ -1,9 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import clgLogo from "../../asset/img/CLG LOGO NCR.jpg";
+import AuthBranding from "../components/AuthBranding";
 import PasswordInput from "../components/PasswordInput";
 
 function LoginForm() {
@@ -35,7 +34,7 @@ function LoginForm() {
     }
   }
 
-  return <main className="login-shell"><section className="login-visual"><div className="login-visual-content"><div className="login-logo-frame"><Image src={clgLogo} alt="CLG logo" width={112} height={112} priority /></div><div className="eyebrow light">CHURCH OF THE LIVING GOD - NCR</div><h1>Attendance System</h1><blockquote className="login-verse">“If I am delayed, you will know how people ought to conduct themselves in God’s household, which is the CHURCH OF THE LIVING GOD, the pillar and foundation of the truth.”<cite>— 1 Timothy 3:15</cite></blockquote></div><div className="login-visual-footer">CLG-NCR</div></section><section className="login-panel"><div className="login-card"><div className="eyebrow">Welcome back</div><h2>Sign in to your account</h2><p className="login-intro">Use your CLG-NCR attendance email and password to continue.</p><form onSubmit={signIn}><label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" /></label><label>Password<PasswordInput required value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" /></label>{error && <div className="login-error" role="alert">{error}</div>}<button className="login-submit" type="submit" disabled={sending}>{sending ? "Signing in…" : "Sign in"}</button></form><div className="login-recovery"><span>Can’t access your account?</span><a href="/forgot-password">Verify or reset password</a></div><a className="official-link" href="https://www.facebook.com/clgncrofficial" target="_blank" rel="noreferrer">Visit the official CLG-NCR page ↗</a></div><div className="login-copyright">© 2026 CLG-NCR attendance system</div></section></main>;
+  return <main className="login-shell"><AuthBranding /><section className="login-panel"><div className="login-card"><div className="eyebrow">Welcome back</div><h2>Sign in to your account</h2><p className="login-intro">Use your CLG-NCR attendance email and password to continue.</p><form onSubmit={signIn}><label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" /></label><label>Password<PasswordInput required value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" /></label>{error && <div className="login-error" role="alert">{error}</div>}<button className="login-submit" type="submit" disabled={sending}>{sending ? "Signing in…" : "Sign in"}</button></form><div className="login-recovery"><span>Can’t access your account?</span><a href="/forgot-password">Verify or reset password</a></div><a className="official-link" href="https://www.facebook.com/clgncrofficial" target="_blank" rel="noreferrer">Visit the official CLG-NCR page ↗</a></div><div className="login-copyright">© 2026 CLG-NCR attendance system</div></section></main>;
 }
 
 export default function LoginPage() {
