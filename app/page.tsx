@@ -1115,10 +1115,11 @@ export default function Home() {
       { element: "#tour-nav-manage-users", popover: { title: "Manage users", description: "Add staff accounts and manage who can access the system.", side: "right", align: "start" } },
       { element: "#tour-nav-manage-events", popover: { title: "Manage events", description: "Set up recurring services and scheduled activities.", side: "right", align: "start" } },
       { element: "#tour-profile", popover: { title: "Profile menu", description: "Open this menu for your profile, this guide, install options, settings, and sign out.", side: "top", align: "end" } }
-    ].filter((step) => !step.element || document.querySelector(step.element));
+    ];
+    const visibleSteps = steps.filter((step) => !step.element || document.querySelector(step.element));
 
     const guide = driver({
-      steps,
+      steps: visibleSteps,
       showProgress: true,
       smoothScroll: true,
       overlayColor: "#172235",
