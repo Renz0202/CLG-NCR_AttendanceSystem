@@ -5,8 +5,15 @@ import Image from "next/image";
 import clgLogo from "../asset/img/CLG LOGO NCR.jpg";
 import RecentEventAttendance from "./components/RecentEventAttendance";
 import InstallAppButton from "./components/InstallAppButton";
+import UserInformationFields, {
+  type UserInformationAdultGroup as AdultGroup,
+  type UserInformationCellGroupRole as CellGroupRole,
+  type UserInformationDepartment as Department,
+  type UserInformationDraft as PersonalInformation,
+  type UserInformationRole as AccountRole
+} from "./components/UserInformationFields";
 import { parseAttendanceRows, type AttendanceRecord } from "../lib/attendance-records";
-import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaders } from "../lib/user-import-workbook";
+import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaderAliases, userImportHeaders } from "../lib/user-import-workbook";
 import { useRouter } from "next/navigation";
 
 async function notifySuccess(message: string) {
@@ -26,10 +33,6 @@ type GeneratedAttendanceReport = {
   status: ReportStatusFilter;
 };
 type ServiceType = string;
-type Department = "Adult" | "Youth" | "Young Professional" | "Kids";
-type AdultGroup = "Mens" | "Womens" | "";
-type CellGroupRole = "Cellgroup Leader" | "Cellgroup Member" | "N/A";
-type AccountRole = "Superadmin" | "Ushering Head" | "Usherette" | "Church Member";
 
 function getAccessibleViews(role: AccountRole): string[] {
   if (role === "Usherette") return ["Attendance Entry"];
@@ -42,21 +45,6 @@ function getAccessibleViews(role: AccountRole): string[] {
 function getLastModuleStorageKey(email: string) {
   return `clg-ncr-last-module:${email.trim().toLowerCase()}`;
 }
-type PersonalInformation = {
-  role: AccountRole;
-  lastName: string;
-  firstName: string;
-  middleInitial: string;
-  email: string;
-  age: string;
-  address: string;
-  localArea: string;
-  department: Department | "";
-  adultGroup: AdultGroup;
-  cellGroup: string;
-  cellGroupRole: CellGroupRole | "";
-  ministry: string;
-};
 type Attendee = {
   id: string;
   name: string;
@@ -683,6 +671,7 @@ export default function Home() {
       departments: departmentOptions,
       adultGroups: adultGroupOptions,
       cellGroupStatuses: cellGroupRoleOptions,
+      cellGroupLeaders: [...new Set([...systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map((user) => user.name), "N/A"])],
       ministries: ministryOptions
     });
     const url = URL.createObjectURL(blob);
@@ -694,7 +683,17 @@ export default function Home() {
   }
 
   function downloadUserImportCsvTemplate() {
-    const csv = `${userImportHeaders.map((header) => `"${header.replaceAll('"', '""')}"`).join(",")}\r\n`;
+    const leaders = [...new Set(systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map((user) => user.name))];
+    const guide = [
+      ["CLG-NCR User Information CSV Guide"],
+      ["Required: First Name, Last Name, and Local Area."],
+      ["Optional: Middle Initial, Age, Address, Department, Adult Group, Cell Group Role, and Ministry."],
+      ["Email is optional for Church Members; Usherette and Ushering Head need an email for login."],
+      [`For Cellgroup Member, use the leader's full name in Cell Group Leader. Use N/A when there is no cell group. Do not enter a cell group name. Available leaders: ${leaders.join("; ") || "none saved yet"}.`],
+      []
+    ];
+    const rows = [...guide, userImportHeaders];
+    const csv = `${rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n")}\r\n`;
     const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -730,7 +729,7 @@ export default function Home() {
         : parseCsv(await file.text()).map((row, index) => ({ row, rowNumber: index + 1 }));
       const headerRowIndex = records.findIndex((row) => {
         const rowHeaders = new Set(row.row.map(normalizeHeader));
-        return userImportHeaders.every((header) => rowHeaders.has(normalizeHeader(header)));
+        return userImportHeaders.every((header) => [header, ...(userImportHeaderAliases[header] || [])].some((alias) => rowHeaders.has(normalizeHeader(alias))));
       });
       if (headerRowIndex < 0) {
         setUserImportError("Could not find the template column headers. Keep the User Information header row unchanged.");
@@ -738,6 +737,11 @@ export default function Home() {
       }
       const headerIndexes = new Map<string, number>();
       (records[headerRowIndex]?.row || []).forEach((header, index) => headerIndexes.set(normalizeHeader(header), index));
+      if (!headerIndexes.has("cell group role") && headerIndexes.has("cellgroup status")) headerIndexes.set("cell group role", headerIndexes.get("cellgroup status")!);
+      if (!headerIndexes.has("cell group leader")) {
+        const legacyLeaderColumn = headerIndexes.get("cell group name") ?? headerIndexes.get("cell group");
+        if (legacyLeaderColumn !== undefined) headerIndexes.set("cell group leader", legacyLeaderColumn);
+      }
       const dataRows = records.slice(headerRowIndex + 1).filter(({ row }) => row.some((cell) => cell.trim()));
       if (!dataRows.length) {
         setUserImportError("The file has no user rows yet. Add users below the header row in User Information and upload it again.");
@@ -748,7 +752,7 @@ export default function Home() {
         return;
       }
 
-      const read = (row: string[], header: string) => row[headerIndexes.get(header.toLowerCase()) ?? -1]?.trim() || "";
+      const read = (row: string[], header: string) => row[headerIndexes.get(normalizeHeader(header)) ?? -1]?.trim() || "";
       const parsedRows = dataRows.map(({ row, rowNumber }): UserImportRow => {
         const errors: string[] = [];
         const rawRole = read(row, "Role");
@@ -766,24 +770,24 @@ export default function Home() {
         const department = departmentOptions.find((option) => option.toLowerCase() === rawDepartment.toLowerCase()) || "";
         const rawAdultGroup = read(row, "Adult Group");
         const adultGroup = adultGroupOptions.find((option) => option.toLowerCase() === rawAdultGroup.toLowerCase()) || "";
-        const rawCellGroupRole = read(row, "Cellgroup status");
-        const cellGroupRole = cellGroupRoleOptions.find((option) => option.toLowerCase() === rawCellGroupRole.toLowerCase()) || "";
-        const cellGroup = read(row, "Cell group name");
+        const rawCellGroupRole = read(row, "Cell Group Role");
+        const selectedCellGroupRole = cellGroupRoleOptions.find((option) => option.toLowerCase() === rawCellGroupRole.toLowerCase());
+        let cellGroupRole = selectedCellGroupRole || "N/A";
+        let cellGroup = read(row, "Cell Group Leader");
         const enteredMinistry = read(row, "Ministry");
         const ministry = isUsheringRole(role) ? usheringMinistry : enteredMinistry;
 
         if (!firstName) errors.push("First name is required.");
         if (!lastName) errors.push("Last name is required.");
         const numericAge = Number(age);
-        if (!age || !Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120) errors.push("Age must be between 1 and 120.");
-        if (!address) errors.push("Address is required.");
+        if (age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) errors.push("Age must be between 1 and 120 when provided.");
         if (!localArea) errors.push("Local area is required.");
-        if (!department) errors.push("Department must match one of the template options.");
-        if (department === "Adult" && !adultGroup) errors.push("Adult Group must be Mens or Womens when Department is Adult.");
-        if (department && department !== "Adult" && rawAdultGroup) errors.push("Adult Group must be blank unless Department is Adult.");
-        if (!cellGroupRole) errors.push("Cellgroup status must be Cellgroup Leader, Cellgroup Member, or N/A.");
-        if (cellGroupRole && cellGroupRole !== "N/A" && !cellGroup) errors.push("Cell group name is required unless status is N/A.");
-        if (!ministry) errors.push("Ministry is required.");
+        if (rawDepartment && !department) errors.push("Department must match one of the template options when provided.");
+        if (rawAdultGroup && !adultGroup) errors.push("Adult Group must be Mens or Womens when provided.");
+        if (adultGroup && department !== "Adult") errors.push("Adult Group can only be set when Department is Adult.");
+        if (rawCellGroupRole && !selectedCellGroupRole) errors.push("Cell Group Role must be Cellgroup Leader, Cellgroup Member, or N/A.");
+        if (cellGroupRole === "Cellgroup Member" && (!cellGroup || cellGroup.toLowerCase() === "n/a")) cellGroupRole = "N/A";
+        if (cellGroupRole !== "Cellgroup Member") cellGroup = "";
         if (role === "Church Member") {
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push("Email address is invalid.");
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -984,6 +988,12 @@ export default function Home() {
     const normalizedDepartment: Department | "" = departmentOptions.includes(user.department as Department) ? user.department as Department : oldDepartment.startsWith("adult") ? "Adult" : "";
     const legacyAdultGroup: AdultGroup = oldDepartment.includes("adult - mens") && !oldDepartment.includes("womens") ? "Mens" : oldDepartment.includes("adult - womens") ? "Womens" : "";
     const ministry = isUsheringRole(user.role) ? usheringMinistry : user.ministry;
+    const cellGroupRole = user.cellGroupRole || (user.cellGroup ? "Cellgroup Member" : "N/A");
+    const legacyCellGroup = user.cellGroup.trim().toLowerCase();
+    const selectedLeader = cellGroupRole === "Cellgroup Member"
+      ? systemUsers.find((candidate) => candidate.cellGroupRole === "Cellgroup Leader"
+        && (candidate.name.trim().toLowerCase() === legacyCellGroup || candidate.cellGroup.trim().toLowerCase() === legacyCellGroup))
+      : undefined;
     setEditingMinistryCustom(Boolean(ministry && !ministryOptions.includes(ministry)));
     setEditingUserDraft({
       role: user.role,
@@ -996,8 +1006,8 @@ export default function Home() {
       localArea: user.localArea,
       department: normalizedDepartment,
       adultGroup: user.adultGroup || legacyAdultGroup,
-      cellGroup: user.cellGroup,
-      cellGroupRole: user.cellGroupRole || (user.cellGroup ? "Cellgroup Member" : "N/A"),
+      cellGroup: cellGroupRole === "Cellgroup Member" ? selectedLeader?.name || "" : user.cellGroup,
+      cellGroupRole,
       ministry
     });
     setUsersError("");
@@ -1215,7 +1225,7 @@ export default function Home() {
             <section className="module-page-card users-page-card">
               {usersLoadState === "unavailable" ? <div className="login-error" role="alert">{usersError || "Users could not be loaded. Check the Google Sheets connection."}</div> : usersError && <div className="login-error" role="alert">{usersError}</div>}
               <section className="user-import-panel" aria-labelledby="user-import-heading">
-                <div className="user-import-heading-row"><div className="module-card-heading"><h2 id="user-import-heading">Import users</h2><p>The Excel template has dropdowns and a separate Instructions tab. The CSV includes Adult Group; choose Mens or Womens for Adult. Usher roles are assigned Ushering Ministry automatically.</p></div><div className="user-import-controls"><button type="button" className="button secondary" onClick={downloadUserImportTemplate}>Download Excel template</button><button type="button" className="button secondary" onClick={downloadUserImportCsvTemplate}>Download CSV template</button><label className="button secondary user-import-file-button">Choose Excel or CSV file<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={loadUserImportFile} disabled={importingUsers} /></label></div></div>
+              <div className="user-import-heading-row"><div className="module-card-heading"><h2 id="user-import-heading">Import users</h2><p>The Excel workbook has dropdowns and an Instructions tab. The CSV starts with a guide, followed by its required header row. Adult Group is optional, and usher roles are assigned Ushering Ministry automatically.</p></div><div className="user-import-controls"><button type="button" className="button secondary" onClick={downloadUserImportTemplate}>Download Excel template</button><button type="button" className="button secondary" onClick={downloadUserImportCsvTemplate}>Download CSV template</button><label className="button secondary user-import-file-button">Choose Excel or CSV file<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={loadUserImportFile} disabled={importingUsers} /></label></div></div>
                 {userImportError && <div className="login-error" role="alert">{userImportError}</div>}
                 {userImportRows.length > 0 && <div className="user-import-preview"><div className="user-import-preview-summary"><strong>{userImportFileName}</strong><span>{userImportRows.filter((row) => !row.errors.length).length} ready · {userImportRows.filter((row) => row.errors.length).length} with issues</span></div>{userImportRows.some((row) => row.errors.length > 0) && <ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>}<p className="user-import-note">Rows with issues will be skipped. System account roles receive an activation email after import.</p><div className="module-actions"><button type="button" className="button secondary" onClick={() => { setUserImportRows([]); setUserImportFileName(""); }} disabled={importingUsers}>Cancel</button><button type="button" className="button primary" onClick={importUsersFromCsv} disabled={importingUsers || userImportRows.every((row) => row.errors.length > 0)}>{importingUsers ? `Importing ${userImportProgress?.current || 0} of ${userImportProgress?.total || 0}…` : `Import ${userImportRows.filter((row) => !row.errors.length).length} users`}</button></div></div>}
                 {userImportResult && <div className="user-import-result" role="status"><strong>{userImportResult.imported} user{userImportResult.imported === 1 ? "" : "s"} imported.</strong>{userImportResult.failures.length > 0 && <ul className="user-import-errors">{userImportResult.failures.map((failure, index) => <li key={`${index}-${failure}`}>{failure}</li>)}</ul>}</div>}
@@ -1227,8 +1237,8 @@ export default function Home() {
               <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong></div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{user.cellGroupRole === "N/A" ? "N/A" : user.cellGroup || "—"}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button><button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button></div>}</td></tr>)}</tbody></table></div><div className="users-pagination"><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, systemUsers.length)} of {systemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div>
               </>}
               {pendingDeleteUser && <div className="inline-confirm-row"><span>Delete {pendingDeleteUser.name || pendingDeleteUser.email}? Attendance history will be kept.</span><button type="button" className="button secondary" disabled={savingUser} onClick={() => setPendingDeleteUser(null)}>Cancel</button><button type="button" className="button primary" disabled={savingUser} onClick={deleteManagedUser}>{savingUser ? "Deleting…" : "Confirm delete"}</button></div>}
-              {editingUser && <section className="inline-editor-panel"><div className="module-card-heading"><h2>Edit user</h2><p>Update {editingUser.name || editingUser.email || "this user"}.</p></div><form onSubmit={updateManagedUser}><div className="personal-info-grid"><label>Role<select value={editingUserDraft.role} disabled={!editingUser.hasAccount} onChange={(event) => { const role = event.target.value as AccountRole; setEditingMinistryCustom(false); setEditingUserDraft((current) => ({ ...current, role, ministry: isUsheringRole(role) ? usheringMinistry : isUsheringRole(current.role) ? "" : current.ministry })); }}>{(editingUser.hasAccount ? ["Ushering Head", "Usherette"] as AccountRole[] : [editingUser.role]).map((role) => <option key={role} value={role}>{role}</option>)}</select></label><label>First name<input required value={editingUserDraft.firstName} onChange={(event) => setEditingUserDraft((current) => ({ ...current, firstName: event.target.value }))} /></label><label>Last name<input required value={editingUserDraft.lastName} onChange={(event) => setEditingUserDraft((current) => ({ ...current, lastName: event.target.value }))} /></label><label>Middle initial<input maxLength={2} value={editingUserDraft.middleInitial} onChange={(event) => setEditingUserDraft((current) => ({ ...current, middleInitial: event.target.value.replace(/[^a-zA-Z.]/g, "").slice(0, 2) }))} /></label><label>Email<input type="email" required={editingUserDraft.role !== "Church Member"} disabled={editingUser.hasAccount} value={editingUserDraft.email} onChange={(event) => setEditingUserDraft((current) => ({ ...current, email: event.target.value }))} /></label><><label>Age<input required type="number" min="1" max="120" value={editingUserDraft.age} onChange={(event) => setEditingUserDraft((current) => ({ ...current, age: event.target.value }))} /></label><label className="personal-info-wide">Address<input required value={editingUserDraft.address} onChange={(event) => setEditingUserDraft((current) => ({ ...current, address: event.target.value }))} /></label><label>Local area<input required value={editingUserDraft.localArea} onChange={(event) => setEditingUserDraft((current) => ({ ...current, localArea: event.target.value }))} /></label><label>Department<select required value={editingUserDraft.department} onChange={(event) => { const department = event.target.value as Department; setEditingUserDraft((current) => ({ ...current, department, adultGroup: department === "Adult" ? current.adultGroup : "" })); }}><option value="">Select department</option>{departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}</select></label>{editingUserDraft.department === "Adult" && <label>Adult group<select required value={editingUserDraft.adultGroup} onChange={(event) => setEditingUserDraft((current) => ({ ...current, adultGroup: event.target.value as AdultGroup }))}><option value="">Select adult group</option>{adultGroupOptions.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>}<label>Cellgroup status<select required value={editingUserDraft.cellGroupRole} onChange={(event) => { const value = event.target.value as CellGroupRole; setEditingUserDraft((current) => ({ ...current, cellGroupRole: value, cellGroup: value === "N/A" ? "" : current.cellGroup })); }}><option value="">Select cellgroup status</option>{cellGroupRoleOptions.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>{editingUserDraft.cellGroupRole !== "N/A" && <label>Cell group name<input required value={editingUserDraft.cellGroup} onChange={(event) => setEditingUserDraft((current) => ({ ...current, cellGroup: event.target.value }))} /></label>}{isUsheringRole(editingUserDraft.role) ? <label>Ministry<input value={usheringMinistry} readOnly /></label> : <><label>Ministry<select required={!editingMinistryCustom} value={editingMinistryCustom ? "__other__" : editingUserDraft.ministry} onChange={(event) => { const value = event.target.value; setEditingMinistryCustom(value === "__other__"); setEditingUserDraft((current) => ({ ...current, ministry: value === "__other__" ? "" : value })); }}><option value="">Select ministry</option>{ministryOptions.map((ministry) => <option key={ministry} value={ministry}>{ministry}</option>)}<option value="__other__">Other</option></select></label>{editingMinistryCustom && <label>Enter ministry<input required value={editingUserDraft.ministry} onChange={(event) => setEditingUserDraft((current) => ({ ...current, ministry: event.target.value }))} /></label>}</>}</></div><div className="module-actions"><button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Save changes"}</button></div></form></section>}
-              {showAddUser && <div className="modal-backdrop add-user-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAddUserModal(); }}><section className="modal add-user-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><div className="modal-header"><div><div className="eyebrow">User management</div><h2 id="create-user-title">Create user</h2><p>All users are church members; system roles also receive sign-in access.</p></div><button type="button" className="close-button" aria-label="Close create user" onClick={closeAddUserModal}>×</button></div><form className="add-user-form" onSubmit={addSystemUser}><div className="personal-info-grid"><label>Role<select value={newPersonalInformation.role} onChange={(event) => { const role = event.target.value as AccountRole; setNewMinistryCustom(false); setNewPersonalInformation((current) => ({ ...current, role, ministry: isUsheringRole(role) ? usheringMinistry : isUsheringRole(current.role) ? "" : current.ministry })); }}>{(accountRole === "Superadmin" ? importableAccountRoleOptions : ["Church Member", "Usherette"] as AccountRole[]).map((role) => <option key={role} value={role}>{role}</option>)}</select></label><label>First name<input required value={newPersonalInformation.firstName} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, firstName: event.target.value }))} autoComplete="given-name" /></label><label>Last name<input required value={newPersonalInformation.lastName} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, lastName: event.target.value }))} autoComplete="family-name" /></label><label>Middle initial <span className="optional-label">(optional)</span><input maxLength={2} value={newPersonalInformation.middleInitial} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, middleInitial: event.target.value.replace(/[^a-zA-Z.]/g, "").slice(0, 2) }))} /></label><label>Email {newPersonalInformation.role === "Church Member" && <span className="optional-label">(optional)</span>}<input type="email" required={newPersonalInformation.role !== "Church Member"} value={newPersonalInformation.email} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, email: event.target.value }))} autoComplete="email" /></label><><label>Age<input required type="number" min="1" max="120" value={newPersonalInformation.age} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, age: event.target.value }))} /></label><label className="personal-info-wide">Address<input required value={newPersonalInformation.address} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, address: event.target.value }))} autoComplete="street-address" /></label><label>Local area<input required value={newPersonalInformation.localArea} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, localArea: event.target.value }))} /></label><label>Department<select required value={newPersonalInformation.department} onChange={(event) => { const department = event.target.value as Department; setNewPersonalInformation((current) => ({ ...current, department, adultGroup: department === "Adult" ? current.adultGroup : "" })); }}><option value="">Select department</option>{departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}</select></label>{newPersonalInformation.department === "Adult" && <label>Adult group<select required value={newPersonalInformation.adultGroup} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, adultGroup: event.target.value as AdultGroup }))}><option value="">Select adult group</option>{adultGroupOptions.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>}<label>Cellgroup status<select required value={newPersonalInformation.cellGroupRole} onChange={(event) => { const value = event.target.value as CellGroupRole; setNewPersonalInformation((current) => ({ ...current, cellGroupRole: value, cellGroup: value === "N/A" ? "" : current.cellGroup })); }}><option value="">Select cellgroup status</option>{cellGroupRoleOptions.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>{newPersonalInformation.cellGroupRole !== "N/A" && <label>Cell group name<input required value={newPersonalInformation.cellGroup} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, cellGroup: event.target.value }))} /></label>}{isUsheringRole(newPersonalInformation.role) ? <label>Ministry<input value={usheringMinistry} readOnly /></label> : <><label>Ministry<select required={!newMinistryCustom} value={newMinistryCustom ? "__other__" : newPersonalInformation.ministry} onChange={(event) => { const value = event.target.value; setNewMinistryCustom(value === "__other__"); setNewPersonalInformation((current) => ({ ...current, ministry: value === "__other__" ? "" : value })); }}><option value="">Select ministry</option>{ministryOptions.map((ministry) => <option key={ministry} value={ministry}>{ministry}</option>)}<option value="__other__">Other</option></select></label>{newMinistryCustom && <label>Enter ministry<input required value={newPersonalInformation.ministry} onChange={(event) => setNewPersonalInformation((current) => ({ ...current, ministry: event.target.value }))} /></label>}</>}</></div><p className="user-role-help">{newPersonalInformation.role === "Church Member" ? "Church members are roster records and do not receive sign-in access." : "A sign-in activation link will be sent to this account email."}</p><div className="module-actions"><button type="button" className="button secondary" onClick={closeAddUserModal} disabled={savingUser}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Create user"}</button></div></form></section></div>}
+              {editingUser && <section className="inline-editor-panel"><div className="module-card-heading"><h2>Edit user</h2><p>Update {editingUser.name || editingUser.email || "this user"}.</p></div><form onSubmit={updateManagedUser}><UserInformationFields value={editingUserDraft} onChange={setEditingUserDraft} roleOptions={editingUser.hasAccount ? ["Ushering Head", "Usherette"] : [editingUser.role]} roleDisabled={!editingUser.hasAccount} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={editingMinistryCustom} onCustomMinistryChange={setEditingMinistryCustom} /><div className="module-actions"><button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Save changes"}</button></div></form></section>}
+              {showAddUser && <div className="modal-backdrop add-user-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAddUserModal(); }}><section className="modal add-user-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><div className="modal-header"><div><div className="eyebrow">User management</div><h2 id="create-user-title">Create user</h2><p>All users are church members; system roles also receive sign-in access.</p></div><button type="button" className="close-button" aria-label="Close create user" onClick={closeAddUserModal}>×</button></div><form className="add-user-form" onSubmit={addSystemUser}><UserInformationFields value={newPersonalInformation} onChange={setNewPersonalInformation} roleOptions={accountRole === "Superadmin" ? importableAccountRoleOptions : ["Church Member", "Usherette"]} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={newMinistryCustom} onCustomMinistryChange={setNewMinistryCustom} /><p className="user-role-help">{newPersonalInformation.role === "Church Member" ? "Church members are roster records and do not receive sign-in access." : "A sign-in activation link will be sent to this account email."}</p><div className="module-actions"><button type="button" className="button secondary" onClick={closeAddUserModal} disabled={savingUser}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Create user"}</button></div></form></section></div>}
             </section>
           </>}
 

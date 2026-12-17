@@ -163,6 +163,8 @@ button { cursor: pointer; }
 :root[data-theme="dark"] .chart-lines svg path { stroke: #83a5f0; }
 :root[data-theme="dark"] .chart-lines svg circle { stroke: #83a5f0; }
 .optional-label { color: #98a3b2; font-weight: 400; }
+.required-label { color: #bf4a45; font-size: .9em; font-weight: 600; }
+:root[data-theme="dark"] .required-label { color: #f29c98; }
 @media (max-width: 560px) { .personal-info-grid { grid-template-columns: 1fr; }.personal-info-grid .personal-info-wide { grid-column: auto; } }
 .profile-card { border: 0; border-top: 1px solid #2d3b53; background: transparent; color: inherit; width: 100%; text-align: left; }
 .settings-modal { max-width: 520px; }.settings-status { display: flex; align-items: flex-start; gap: 10px; background: #f4f8ff; border: 1px solid #dce7fa; border-radius: 6px; padding: 12px; margin-bottom: 4px; }.status-indicator { width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: var(--orange); flex: 0 0 auto; }.settings-status strong, .settings-status span { display: block; }.settings-status strong { color: #53647c; font-size: 11px; }.settings-status span { color: #8a98aa; font-size: 10px; line-height: 1.5; margin-top: 3px; }.settings-status code, .settings-help code { color: #516fae; font-size: 10px; }.settings-help { color: #8a95a4; background: #fafbfc; border-radius: 5px; padding: 11px; font-size: 10px; line-height: 1.55; }

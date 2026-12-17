@@ -57,7 +57,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const adultGroup = body.adultGroup?.trim() || "";
     const cellGroup = body.cellGroup?.trim() || "";
     const ministry = role && ["Ushering Head", "Usherette"].includes(role) ? usheringMinistry : body.ministry?.trim() || "";
-    const cellGroupRole = body.cellGroupRole?.trim() || "N/A";
+    let cellGroupRole = body.cellGroupRole?.trim() || "N/A";
+    if (cellGroupRole === "Cellgroup Member" && (!cellGroup || cellGroup.toLowerCase() === "n/a")) cellGroupRole = "N/A";
 
     if (!firstName || !lastName || !role) return NextResponse.json({ ok: false, error: "Enter a first name, last name, and valid role." }, { status: 400 });
     if (role === "Superadmin") return NextResponse.json({ ok: false, error: "Superadmin is reserved for the existing protected account." }, { status: 403 });
@@ -72,8 +73,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
 
     const numericAge = Number(age);
-    if (!age || !Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120 || !address || !localArea || !validDepartments.includes(department) || (department === "Adult" ? !validAdultGroups.includes(adultGroup) : Boolean(adultGroup)) || !ministry || !["Cellgroup Leader", "Cellgroup Member", "N/A"].includes(cellGroupRole) || (cellGroupRole !== "N/A" && !cellGroup)) {
-      return NextResponse.json({ ok: false, error: "Complete this user's church details. Adult users must also choose Mens or Womens." }, { status: 400 });
+    if (!localArea || (age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) || (department && !validDepartments.includes(department)) || (adultGroup && (department !== "Adult" || !validAdultGroups.includes(adultGroup))) || !["Cellgroup Leader", "Cellgroup Member", "N/A"].includes(cellGroupRole)) {
+      return NextResponse.json({ ok: false, error: "Enter a local area. Check optional age, department, adult group, and cell group role values." }, { status: 400 });
     }
 
     if (role === "Church Member") {

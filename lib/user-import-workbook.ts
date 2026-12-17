@@ -1,4 +1,8 @@
-export const userImportHeaders = ["Role", "First Name", "Last Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Adult Group", "Cellgroup Status", "Cell Group Name", "Ministry"];
+export const userImportHeaders = ["Role", "First Name", "Last Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Adult Group", "Cell Group Role", "Cell Group Leader", "Ministry"];
+export const userImportHeaderAliases: Record<string, string[]> = {
+  "Cell Group Role": ["Cellgroup Status"],
+  "Cell Group Leader": ["Cell Group Name", "Cell Group"]
+};
 
 const xmlEscape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&apos;");
 const normalizeHeader = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
@@ -31,16 +35,17 @@ function createInstructionsSheet(instructions: string[]) {
 
 function createUserInformationSheet() {
   const headerCells = userImportHeaders.map((header, index) => inlineCell(`${columnName(index)}1`, header, 4)).join("");
-  const widths = [21, 18, 18, 16, 30, 10, 34, 22, 20, 18, 25, 24, 26];
+  const widths = [21, 18, 18, 16, 30, 10, 34, 22, 20, 18, 22, 28, 26];
   const columns = widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("");
   const validations = [
     ["A2:A201", "RoleOptions", "Select A User Role."],
     ["I2:I201", "DepartmentOptions", "Select A Department."],
     ["J2:J201", "AdultGroupOptions", "Select Mens Or Womens When The Department Is Adult."],
-    ["K2:K201", "CellgroupStatusOptions", "Select A Cellgroup Status."],
+    ["K2:K201", "CellgroupStatusOptions", "Select A Cell Group Role; Leave Blank For N/A."],
+    ["L2:L201", "CellgroupLeaderOptions", "Choose The Cellgroup Leader For Members, Or N/A If There Is No Group."],
     ["M2:M201", "MinistryOptions", "Select An Existing Ministry Or Type A New One."]
   ].map(([range, name, prompt]) => `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="0" promptTitle="Choose A Value" prompt="${xmlEscape(prompt)}" sqref="${range}"><formula1>${name}</formula1></dataValidation>`).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:M201"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="22"/><cols>${columns}</cols><sheetData><row r="1" ht="30" customHeight="1">${headerCells}</row></sheetData><autoFilter ref="A1:M201"/><dataValidations count="5">${validations}</dataValidations><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:M201"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="22"/><cols>${columns}</cols><sheetData><row r="1" ht="30" customHeight="1">${headerCells}</row></sheetData><autoFilter ref="A1:M201"/><dataValidations count="6">${validations}</dataValidations><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>`;
 }
 
 function createListsSheet(lists: string[][]) {
@@ -49,7 +54,7 @@ function createListsSheet(lists: string[][]) {
     const cells = lists.map((list, columnIndex) => list[rowIndex] ? inlineCell(`${columnName(columnIndex)}${rowIndex + 1}`, list[rowIndex]) : "").join("");
     return `<row r="${rowIndex + 1}">${cells}</row>`;
   }).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:D${maxRows}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>${rows}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${columnName(lists.length - 1)}${maxRows}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>${rows}</sheetData></worksheet>`;
 }
 
 function createStylesXml() {
@@ -112,24 +117,26 @@ function createStoredZip(files: Array<{ name: string; content: string }>) {
   return new Blob([...localParts, ...centralParts, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
-export function createUserImportWorkbook(options: { roles: string[]; departments: string[]; adultGroups: string[]; cellGroupStatuses: string[]; ministries: string[] }) {
+export function createUserImportWorkbook(options: { roles: string[]; departments: string[]; adultGroups: string[]; cellGroupStatuses: string[]; cellGroupLeaders: string[]; ministries: string[] }) {
   const ministryOptions = [...new Set([...options.ministries, "Ushering Ministry", "Other"].filter(Boolean))];
-  const lists = [options.roles, options.departments, options.adultGroups, options.cellGroupStatuses, ministryOptions];
+  const cellGroupLeaderOptions = [...new Set([...options.cellGroupLeaders, "N/A"])];
+  const lists = [options.roles, options.departments, options.adultGroups, options.cellGroupStatuses, ministryOptions, cellGroupLeaderOptions];
   const instructions = [
     "CLG-NCR User Import Template",
     "Instructions",
     "1. Fill In The User Information Tab. Keep Its Header Row Unchanged And Enter One User Per Row.",
-    `2. Role Dropdown Options: ${options.roles.join("; ")}.`,
+    "2. Required: First Name, Last Name, And Local Area.",
+    "3. Optional: Middle Initial, Age, Address, Department, Adult Group, Cell Group Role, And Ministry.",
+    `4. Role Dropdown Options: ${options.roles.join("; ")}.`,
     "Superadmin Is Reserved For The Existing Protected Account And Cannot Be Assigned By Import.",
-    `3. Department Dropdown Options: ${options.departments.join("; ")}.`,
-    `4. Adult Group Dropdown Options: ${options.adultGroups.join("; ")}. Choose Mens Or Womens When Department Is Adult.`,
-    `5. Cellgroup Status Dropdown Options: ${options.cellGroupStatuses.join("; ")}. Leave Cell Group Name Blank Only For N/A.`,
-    `6. Ministry Dropdown Values: ${[...new Set([...options.ministries, "Ushering Ministry"])].join("; ") || "None Saved Yet"}. Ushering Head And Usherette Are Set To Ushering Ministry Automatically. Choose Other To Type A New Ministry Name.`,
-    "7. Every User Needs First Name, Last Name, Age, Address, Local Area, Department, Adult Group When Adult, Cellgroup Status, And Ministry.",
-    "8. System Account Roles Also Need An Email And Will Receive An Activation Email After Import.",
-    "9. Save This Workbook As .xlsx. Import Up To 200 Users At A Time; Invalid Rows Are Skipped And Reported."
+    "5. Email Is Optional For Church Members. Usherette And Ushering Head Need An Email For Login.",
+    `6. Department Options: ${options.departments.join("; ")}. Adult Group Is Optional; Choose Mens Or Womens If Known.`,
+    `7. Cell Group Role Is Optional And Defaults To N/A. Options: ${options.cellGroupStatuses.join("; ")}.`,
+    `8. If Cell Group Role Is Cellgroup Member, Choose A Cell Group Leader From The Dropdown. Use N/A If There Is No Group. Do Not Enter A Cell Group Name. Available Leaders: ${options.cellGroupLeaders.join("; ") || "None Saved Yet"}.`,
+    `9. Ministry Is Optional. Ushering Head And Usherette Are Set To Ushering Ministry Automatically. Choose Other To Type A New Ministry Name.`,
+    "10. Save This Workbook As .xlsx. Import Up To 200 Users At A Time; Invalid Rows Are Skipped And Reported."
   ];
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Instructions" sheetId="1" r:id="rId1"/><sheet name="User Information" sheetId="2" r:id="rId2"/><sheet name="Lists" sheetId="3" state="hidden" r:id="rId3"/></sheets><definedNames><definedName name="RoleOptions">'Lists'!$A$1:$A$${Math.max(1, options.roles.length)}</definedName><definedName name="DepartmentOptions">'Lists'!$B$1:$B$${Math.max(1, options.departments.length)}</definedName><definedName name="AdultGroupOptions">'Lists'!$C$1:$C$${Math.max(1, options.adultGroups.length)}</definedName><definedName name="CellgroupStatusOptions">'Lists'!$D$1:$D$${Math.max(1, options.cellGroupStatuses.length)}</definedName><definedName name="MinistryOptions">'Lists'!$E$1:$E$${Math.max(1, ministryOptions.length)}</definedName></definedNames><calcPr calcId="191029"/></workbook>`;
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Instructions" sheetId="1" r:id="rId1"/><sheet name="User Information" sheetId="2" r:id="rId2"/><sheet name="Lists" sheetId="3" state="hidden" r:id="rId3"/></sheets><definedNames><definedName name="RoleOptions">'Lists'!$A$1:$A$${Math.max(1, options.roles.length)}</definedName><definedName name="DepartmentOptions">'Lists'!$B$1:$B$${Math.max(1, options.departments.length)}</definedName><definedName name="AdultGroupOptions">'Lists'!$C$1:$C$${Math.max(1, options.adultGroups.length)}</definedName><definedName name="CellgroupStatusOptions">'Lists'!$D$1:$D$${Math.max(1, options.cellGroupStatuses.length)}</definedName><definedName name="MinistryOptions">'Lists'!$E$1:$E$${Math.max(1, ministryOptions.length)}</definedName><definedName name="CellgroupLeaderOptions">'Lists'!$F$1:$F$${Math.max(1, cellGroupLeaderOptions.length)}</definedName></definedNames><calcPr calcId="191029"/></workbook>`;
   const files = [
     { name: "[Content_Types].xml", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
     { name: "_rels/.rels", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
@@ -224,7 +231,7 @@ export async function parseUserImportWorkbook(file: File) {
     const rows = parseWorksheetRows(decoder.decode(await readZipFile(bytes, entry)), sharedStrings);
     const hasHeader = rows.some(({ row }) => {
       const headers = new Set(row.map(normalizeHeader));
-      return userImportHeaders.every((header) => headers.has(normalizeHeader(header)));
+      return userImportHeaders.every((header) => [header, ...(userImportHeaderAliases[header] || [])].some((alias) => headers.has(normalizeHeader(alias))));
     });
     if (hasHeader) return rows;
   }
