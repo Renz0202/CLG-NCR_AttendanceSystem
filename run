@@ -1,0 +1,3 @@
+cd "C:\xampp\htdocs\CLG-NCR_AttendanceSystem"
+npm run dev
+
