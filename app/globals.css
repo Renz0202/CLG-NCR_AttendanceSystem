@@ -562,3 +562,6 @@ td { padding: 17px 22px; }
 :root[data-theme="dark"] .profile-dropdown button:hover,
 :root[data-theme="dark"] .profile-dropdown .install-app-button-menu:hover { background: #edf2fa; color: #233754; }
 :root[data-theme="dark"] .profile-dropdown .profile-menu-divider { background: #e2e7ef; }
+.login-visual-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; color: #93a6c1; }
+.app-footer { width: min(1460px, 100%); margin: 0 auto; padding: 0 52px 24px; color: var(--muted); text-align: right; font-size: 10px; }
+@media (max-width: 720px) { .app-footer { padding: 0 18px 20px; text-align: center; } }
