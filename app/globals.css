@@ -535,3 +535,6 @@ td { padding: 17px 22px; }
 :root[data-theme="dark"] .driver-popover.clg-tour-popover .driver-popover-arrow-side-bottom { border-bottom-color: #172235; }
 :root[data-theme="dark"] .driver-popover.clg-tour-popover .driver-popover-arrow-side-left { border-left-color: #172235; }
 :root[data-theme="dark"] .driver-popover.clg-tour-popover .driver-popover-arrow-side-right { border-right-color: #172235; }
+:root[data-theme="dark"] .mobile-brand { color: var(--ink); }
+:root[data-theme="dark"] .entry-result strong { color: var(--ink); }
+:root[data-theme="dark"] .entry-result small { color: #bdc8d7; }
