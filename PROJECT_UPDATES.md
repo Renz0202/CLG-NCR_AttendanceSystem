@@ -32,8 +32,10 @@ This document gathers the requested module changes, product decisions, and curre
 
 - Combines the church-member roster and system sign-in accounts in a user table.
 - Supports add through a modal, edit/delete for eligible users, refresh, and pagination with 10, 25, or 50 rows per page.
-- Every non-Superadmin role is also a church member, so create/edit forms and imports collect the same profile details: age, address, local area, department, adult group when applicable, cellgroup status/name, and ministry. Only system-access roles require an email and receive sign-in activation.
-- Department choices are Adult, Youth, Young Professional, and Kids. Selecting Adult reveals a separate required Mens/Womens selector. Cellgroup status choices are Cellgroup Leader, Cellgroup Member, and N/A. N/A does not require a cellgroup name.
+- Create/edit forms share dynamic User Information fields. First Name, Last Name, and Local Area are required. Middle Initial, Age, Address, Department, Adult Group, Cell Group Role, and Ministry are optional.
+- Email is optional for Church Members. Ushering Head and Usherette require email for sign-in and receive an activation link.
+- Department choices are Adult, Youth, Young Professional, and Kids. Adult Group is optional and appears only when Adult is selected; if entered, it must be Mens or Womens.
+- Cell Group Role choices are Cellgroup Leader, Cellgroup Member, and N/A. Cellgroup Members select a saved Cellgroup Leader from a dropdown, or choose N/A when there is no group. The form no longer asks for a Cell Group Name; the existing Google Sheet Cell Group column is retained for compatibility and stores the selected leader for member records.
 - Ushering Head and Usherette are automatically assigned to Ushering Ministry in the form, import parser, and server API. Other users select from saved ministries; **Other** allows entry of a new ministry name.
 - The Excel and CSV import flows accept up to 200 users at a time, preview/validate rows, and report invalid rows. The user table has an explicit empty state when there are no users.
 
@@ -53,20 +55,24 @@ This document gathers the requested module changes, product decisions, and curre
 
 ## Shared Interface, Branding, and Account Controls
 
-- The system name is **CLG-NCR Attendance Monitoring** and uses the supplied CLG-NCR branding. The loading and sidebar logo displays are circular.
+- Authentication pages show **CHURCH OF THE LIVING GOD - NCR**, **Attendance System**, the supplied CLG-NCR logo, and the requested 1 Timothy 3:15 verse. The login greeting changes with the current time of day.
+- The system uses the supplied CLG-NCR branding. The loading and sidebar logo displays are circular.
 - A burger control collapses or opens the sidebar on desktop and opens the navigation drawer on smaller screens. The profile/account control is placed after the module links in the sidebar.
-- The account dropdown contains My Profile, Superadmin-only System Settings, and Sign Out.
+- The account dropdown contains My Profile, User Guide, Install App, Superadmin-only System Settings, and Sign Out. User Guide launches the guided in-app tour; Install App provides browser/device installation instructions.
 - The notification bell is clickable and opens a notification panel; its current empty state says there are no new notifications.
-- The theme control switches between light and dark mode. Password inputs include a visibility toggle.
+- The theme control switches between light and dark mode. Dark mode uses a white sidebar for contrast. Password inputs include a visibility toggle.
+- The last module visited is saved per signed-in account in local storage and restored after reload, when the account has access to that module.
 - Visible interface copy and template headings use Title Case styling; user-entered names and email addresses retain their original casing.
 - Page spacing was increased and the top bar reduced to give the modules more usable space.
+- The app footer credits **© Renz Emmanuel Castro**.
 
 ## Import Templates
 
 - The Excel workbook has a separate **Instructions** tab, a clean **User Information** data tab, and a hidden **Lists** tab that supplies dropdowns.
-- Excel dropdowns cover allowed roles, departments, Adult Group, cellgroup status, and ministries. The existing protected Superadmin role is excluded. Adult Group is required only for Adult; usher roles are assigned Ushering Ministry automatically.
-- The CSV template includes the **Adult Group** column. CSV files do not support Excel-style dropdown controls; follow the value choices listed in the Excel Instructions tab when entering CSV data.
-- Template headings and instructions use Title Case. Keep the headers unchanged and enter one user per row.
+- Excel dropdowns cover allowed roles, departments, Adult Group, Cell Group Role, saved Cell Group Leaders, and ministries. The existing protected Superadmin role is excluded. Usher roles are assigned Ushering Ministry automatically.
+- The CSV template begins with a short guide followed by the data header row. The guide lists required and optional fields, email rules, and saved Cellgroup Leader names; CSV itself does not provide dropdown controls.
+- Both templates use **Cell Group Role** and **Cell Group Leader** columns and do not ask for a cell group name. Import accepts legacy **Cellgroup Status**, **Cell Group Name**, and **Cell Group** headers for compatibility.
+- Template headings and instructions use Title Case. Keep the data headers unchanged and enter one user per row.
 
 ## Google Sheets And Data Layout
 
