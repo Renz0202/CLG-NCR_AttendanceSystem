@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import clgLogo from "../asset/img/CLG LOGO NCR.jpg";
 import RecentEventAttendance from "./components/RecentEventAttendance";
+import InstallAppButton from "./components/InstallAppButton";
 import { parseAttendanceRows, type AttendanceRecord } from "../lib/attendance-records";
 import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaders } from "../lib/user-import-workbook";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,18 @@ type Department = "Adult" | "Youth" | "Young Professional" | "Kids";
 type AdultGroup = "Mens" | "Womens" | "";
 type CellGroupRole = "Cellgroup Leader" | "Cellgroup Member" | "N/A";
 type AccountRole = "Superadmin" | "Ushering Head" | "Usherette" | "Church Member";
+
+function getAccessibleViews(role: AccountRole): string[] {
+  if (role === "Usherette") return ["Attendance Entry"];
+  const views = ["Dashboard", "Attendance Entry", "Reports"];
+  return role === "Superadmin" || role === "Ushering Head"
+    ? [...views, "Manage Users", "Manage Events"]
+    : views;
+}
+
+function getLastModuleStorageKey(email: string) {
+  return `clg-ncr-last-module:${email.trim().toLowerCase()}`;
+}
 type PersonalInformation = {
   role: AccountRole;
   lastName: string;
@@ -300,11 +313,18 @@ export default function Home() {
       .then((session) => {
         setAccountRole(session.role);
         setAccountEmail(session.email);
-        if (session.role === "Usherette") setActiveView("Attendance Entry");
+        const allowedViews = getAccessibleViews(session.role);
+        const savedView = window.localStorage.getItem(getLastModuleStorageKey(session.email));
+        setActiveView(savedView && allowedViews.includes(savedView) ? savedView : allowedViews[0]);
       })
       .catch(() => router.replace("/login"))
       .finally(() => setIsReady(true));
   }, []);
+
+  useEffect(() => {
+    if (!accountEmail || !accountRole || !getAccessibleViews(accountRole).includes(activeView)) return;
+    window.localStorage.setItem(getLastModuleStorageKey(accountEmail), activeView);
+  }, [activeView, accountEmail, accountRole]);
 
   useEffect(() => {
     const savedSettings = window.localStorage.getItem("clg-ncr-settings");
@@ -1038,7 +1058,16 @@ export default function Home() {
     }
   }
 
+  function closeMobileSidebar() {
+    if (window.matchMedia("(max-width: 720px)").matches) setSidebarCollapsed(true);
+  }
+
   function signOut() {
+    setShowProfileMenu(false);
+    setShowSettings(false);
+    setShowProfile(false);
+    setShowNotifications(false);
+    closeMobileSidebar();
     setShowSignOutConfirm(true);
   }
 
@@ -1064,6 +1093,45 @@ export default function Home() {
       setEntryAttendeeId("");
     }
     if (window.matchMedia("(max-width: 720px)").matches) setSidebarCollapsed(true);
+  }
+
+  async function startUserGuide() {
+    setShowProfileMenu(false);
+    const isMobile = window.matchMedia("(max-width: 720px)").matches;
+    const restoreCollapsedSidebar = isMobile && sidebarCollapsed;
+    if (restoreCollapsedSidebar) setSidebarCollapsed(false);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, isMobile ? 180 : 0));
+
+    const { driver } = await import("driver.js");
+    const steps: {
+      element?: string;
+      popover: { title: string; description: string; side?: "top" | "right" | "bottom" | "left"; align?: "start" | "center" | "end" };
+    }[] = [
+      { popover: { title: "Welcome to CLG-NCR", description: "This quick tour shows where to record attendance, review reports, and manage your workspace." } },
+      { element: "#tour-brand", popover: { title: "Attendance workspace", description: "This is the CLG-NCR attendance system.", side: "bottom", align: "start" } },
+      { element: "#tour-nav-dashboard", popover: { title: "Dashboard", description: "See today’s attendance totals and activity overview.", side: "right", align: "start" } },
+      { element: "#tour-nav-attendance-entry", popover: { title: "Attendance entry", description: "Find a person and record their attendance for a service.", side: "right", align: "start" } },
+      { element: "#tour-nav-reports", popover: { title: "Reports", description: "Filter attendance records and review or export reports.", side: "right", align: "start" } },
+      { element: "#tour-nav-manage-users", popover: { title: "Manage users", description: "Add staff accounts and manage who can access the system.", side: "right", align: "start" } },
+      { element: "#tour-nav-manage-events", popover: { title: "Manage events", description: "Set up recurring services and scheduled activities.", side: "right", align: "start" } },
+      { element: "#tour-profile", popover: { title: "Profile menu", description: "Open this menu for your profile, this guide, install options, settings, and sign out.", side: "top", align: "end" } }
+    ].filter((step) => !step.element || document.querySelector(step.element));
+
+    const guide = driver({
+      steps,
+      showProgress: true,
+      smoothScroll: true,
+      overlayColor: "#172235",
+      overlayOpacity: 0.62,
+      popoverClass: "clg-tour-popover",
+      nextBtnText: "Next",
+      prevBtnText: "Back",
+      doneBtnText: "Finish",
+      onDestroyed: () => {
+        if (restoreCollapsedSidebar) setSidebarCollapsed(true);
+      }
+    });
+    guide.drive();
   }
 
   function renderEventRows(eventList: ChurchEvent[], isWeekly: boolean) {
@@ -1093,14 +1161,30 @@ export default function Home() {
   return (
     <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Image src="/clg-logo-ncr-icon.png" alt="CLG-NCR logo" width={33} height={33} priority /></div><div><div className="brand-name">CLG-NCR</div><div className="brand-subtitle">Attendance monitoring</div></div></div>
+        <div className="brand" id="tour-brand"><div className="brand-mark"><Image src="/clg-logo-ncr-icon.png" alt="CLG-NCR logo" width={33} height={33} priority /></div><div><div className="brand-name">CLG-NCR</div><div className="brand-subtitle">Attendance monitoring</div></div></div>
         <div className="workspace-label">Workspace</div>
         <nav className="nav-list">
-          {(accountRole === "Usherette" ? ["Attendance Entry"] : ["Dashboard", "Attendance Entry", "Reports"]).map((item) => <button className={`nav-item ${activeView === item ? "active" : ""}`} onClick={() => navigateToView(item)} key={item}><span className="nav-icon">{item === "Dashboard" ? "⌂" : item === "Attendance Entry" ? "✓" : "▥"}</span>{item === "Attendance Entry" ? "Attendance entry" : item}</button>)}
-          {(accountRole === "Superadmin" || accountRole === "Ushering Head") && <button className={`nav-item ${activeView === "Manage Users" ? "active" : ""}`} onClick={() => navigateToView("Manage Users")}><span className="nav-icon">♙</span>Manage users</button>}
-          {(accountRole === "Superadmin" || accountRole === "Ushering Head") && <button className={`nav-item ${activeView === "Manage Events" ? "active" : ""}`} onClick={() => navigateToView("Manage Events")}><span className="nav-icon">▣</span>Manage events</button>}
+          {(accountRole === "Usherette" ? ["Attendance Entry"] : ["Dashboard", "Attendance Entry", "Reports"]).map((item) => <button id={item === "Dashboard" ? "tour-nav-dashboard" : item === "Attendance Entry" ? "tour-nav-attendance-entry" : "tour-nav-reports"} className={`nav-item ${activeView === item ? "active" : ""}`} onClick={() => navigateToView(item)} key={item}><span className="nav-icon">{item === "Dashboard" ? "⌂" : item === "Attendance Entry" ? "✓" : "▥"}</span>{item === "Attendance Entry" ? "Attendance entry" : item}</button>)}
+          {(accountRole === "Superadmin" || accountRole === "Ushering Head") && <button id="tour-nav-manage-users" className={`nav-item ${activeView === "Manage Users" ? "active" : ""}`} onClick={() => navigateToView("Manage Users")}><span className="nav-icon">♙</span>Manage users</button>}
+          {(accountRole === "Superadmin" || accountRole === "Ushering Head") && <button id="tour-nav-manage-events" className={`nav-item ${activeView === "Manage Events" ? "active" : ""}`} onClick={() => navigateToView("Manage Events")}><span className="nav-icon">▣</span>Manage events</button>}
         </nav>
-        <div className="sidebar-bottom"><div className="profile-menu-wrap"><button type="button" className="profile-card" onClick={() => setShowProfileMenu((current) => !current)} aria-haspopup="menu" aria-expanded={showProfileMenu} aria-controls="account-menu"><div className="avatar small">{initials(accountEmail || "User")}</div><div><strong>{accountRole || "Account"}</strong><span>{accountEmail || "Account options"}</span></div><span className="more">{showProfileMenu ? "⌃" : "⌄"}</span></button>{showProfileMenu && <div className="profile-dropdown" id="account-menu" role="menu"><button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowProfile(true); }}><span>◎</span>My profile</button>{accountRole === "Superadmin" && <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowSettings(true); }}><span>⚙</span>System settings</button>}<button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); signOut(); }}><span>↪</span>Sign out</button></div>}</div></div>
+        <div className="sidebar-bottom">
+          <div className="profile-menu-wrap">
+            <button type="button" id="tour-profile" className="profile-card" onClick={() => setShowProfileMenu((current) => !current)} aria-haspopup="menu" aria-expanded={showProfileMenu} aria-controls="account-menu">
+              <div className="avatar small">{initials(accountEmail || "User")}</div>
+              <div><strong>{accountRole || "Account"}</strong><span>{accountEmail || "Account options"}</span></div>
+              <span className="more">{showProfileMenu ? "⌃" : "⌄"}</span>
+            </button>
+            {showProfileMenu && <div className="profile-dropdown" id="account-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowSettings(false); closeMobileSidebar(); setShowProfile(true); }}><span>◎</span>My profile</button>
+              {accountRole === "Superadmin" && <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowProfile(false); closeMobileSidebar(); setShowSettings(true); }}><span>⚙</span>System settings</button>}
+              <button type="button" role="menuitem" onClick={() => void startUserGuide()}><span>ⓘ</span>User Guide</button>
+              <InstallAppButton />
+              <div className="profile-menu-divider" role="separator" />
+              <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); signOut(); }}><span>↪</span>Sign out</button>
+            </div>}
+          </div>
+        </div>
       </aside>
       <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarCollapsed(true)} />
 
