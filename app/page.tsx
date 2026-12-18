@@ -293,21 +293,33 @@ export default function Home() {
   const [generatedReport, setGeneratedReport] = useState<GeneratedAttendanceReport | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/session")
-      .then(async (response) => {
+    let cancelled = false;
+    const loadSession = async () => {
+      try {
+        let response: Response;
+        try {
+          response = await fetchWithTimeout("/api/auth/session", undefined, 10000);
+        } catch {
+          if (cancelled) return;
+          response = await fetchWithTimeout("/api/auth/session", undefined, 10000);
+        }
         if (!response.ok) throw new Error("Your session has expired.");
-        return await response.json() as { email: string; role: AccountRole };
-      })
-      .then((session) => {
+        const session = await response.json() as { email: string; role: AccountRole };
+        if (cancelled) return;
         setAccountRole(session.role);
         setAccountEmail(session.email);
         const allowedViews = getAccessibleViews(session.role);
         const savedView = window.localStorage.getItem(getLastModuleStorageKey(session.email));
         setActiveView(savedView && allowedViews.includes(savedView) ? savedView : allowedViews[0]);
-      })
-      .catch(() => router.replace("/login"))
-      .finally(() => setIsReady(true));
-  }, []);
+      } catch {
+        if (!cancelled) router.replace("/login");
+      } finally {
+        if (!cancelled) setIsReady(true);
+      }
+    };
+    void loadSession();
+    return () => { cancelled = true; };
+  }, [router]);
 
   useEffect(() => {
     if (!accountEmail || !accountRole || !getAccessibleViews(accountRole).includes(activeView)) return;
