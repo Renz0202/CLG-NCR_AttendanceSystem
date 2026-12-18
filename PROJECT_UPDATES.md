@@ -62,6 +62,7 @@ This document gathers the requested module changes, product decisions, and curre
 - The notification bell is clickable and opens a notification panel; its current empty state says there are no new notifications.
 - The theme control switches between light and dark mode. Dark mode uses a white sidebar for contrast. Password inputs include a visibility toggle.
 - The last module visited is saved per signed-in account in local storage and restored after reload, when the account has access to that module.
+- App startup checks the sign-in session with a timeout and retries once after a network failure, then exits the loading screen and returns to sign-in if the session still cannot be loaded.
 - Visible interface copy and template headings use Title Case styling; user-entered names and email addresses retain their original casing.
 - Page spacing was increased and the top bar reduced to give the modules more usable space.
 - The app footer credits **© Renz Emmanuel Castro**.
