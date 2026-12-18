@@ -95,7 +95,7 @@ This document gathers the requested module changes, product decisions, and curre
 - Existing extra activities created before activity dates were added have no scheduled date. Edit each one in Manage Events and assign its date before recording attendance for it.
 - The current local preview is at `http://localhost:3000`. The latest `npm run build` passed after the Cell Leader Name form and Excel/CSV template corrections. `git diff --check` also passed.
 - A local 500 occurred because the production build replaced a chunk in `.next` while the development server was running. The dev server was restarted and regenerated its development bundle; `/login` now returns HTTP 200. Avoid running `npm run build` concurrently with `npm run dev` in this workspace.
-- The changes in this workspace are still local and uncommitted/unpushed; no deployment has been performed. Production Vercel environment settings have not been verified from this workspace.
+- Commit `460a6c2` was pushed to `main`; GitHub reports the Vercel deployment check as successful, and the production `/login` page returns HTTP 200. Vercel environment values were not directly inspected, and authenticated production flows were not exercised.
 - Vercel production must have `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the auth store intentionally rejects SQLite fallback on Vercel. It also needs the app/auth secret, production `APP_BASE_URL`, SMTP settings, Google Sheets credentials, and service-account Editor access. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - No test attendee or test user was created. Existing user and attendance records were not cleared.
 
