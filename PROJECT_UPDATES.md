@@ -8,6 +8,7 @@ This document gathers the requested module changes, product decisions, and curre
 
 - Overview and monitoring only; attendance and event records are not created, edited, or deleted from this module.
 - Shows attendance counts, recent activity, and read-only attendee monitoring, with an event filter.
+- Uses five equal-size metric cards, including **First Timers Today**. The count follows the selected event filter and the dashboard does not show inviter details.
 - The greeting, date, and clock use the current device time. The greeting changes between morning, afternoon, and evening.
 - The weekly attendance chart was removed because attendance is recorded for Sunday services and scheduled activities, not every week day.
 - Empty datasets show a clear empty state instead of sample attendance or fabricated user records.
@@ -23,8 +24,8 @@ This document gathers the requested module changes, product decisions, and curre
 
 ## Reports
 
-- Shows attendance log records and supports filters for date range, event, attendee name, and status.
-- Shows totals for entries, Present, Late, and Absent; supports filtered CSV export, a report preview, and printing or saving as PDF.
+- Shows attendance log records and supports filters for date range, event, attendee name, status, first-timer status, and inviter.
+- Shows totals for entries, First Timers, Present, Late, and Absent; report preview and CSV export include First Timer Attendee and Invited By, and reports can be printed or saved as PDF.
 - **Not marked** means a roster member has no attendance entry. It is an overview state, not a status stored in the attendance log.
 - Empty results show a message instead of a blank or misleading table.
 
@@ -32,17 +33,21 @@ This document gathers the requested module changes, product decisions, and curre
 
 - Combines the church-member roster and system sign-in accounts in a user table.
 - Supports add through a modal, edit/delete for eligible users, refresh, and pagination with 10, 25, or 50 rows per page.
+- The **Ushering Assistant Head** role has Dashboard view, Attendance Entry, Manage Users add/edit without delete, and Reports view without report generation or export. It has no Manage Events access. Only Superadmin and Ushering Head can assign this role.
 - Create/edit forms share dynamic User Information fields. First Name, Last Name, and Local Area are required. Middle Initial, Age, Address, Department, Adult Group, Cell Group Role, and Ministry are optional.
-- Email is optional for Church Members. Ushering Head and Usherette require email for sign-in and receive an activation link.
+- Contact Number is optional for every user. The **First Timer Attendee** toggle is available in create/edit; when enabled, **Invited By** is required. The user table shows Contact Number, First Timer, and Invited By.
+- Email is optional for Church Members. Ushering Head, Ushering Assistant Head, and Usherette require email for sign-in and receive an activation link.
 - Department choices are Adult, Youth, Young Professional, and Kids. Adult Group is optional and appears only when Adult is selected; if entered, it must be Mens or Womens.
-- Cell Group Role choices are Cellgroup Leader, Cellgroup Member, and N/A. Cellgroup Members select a saved Cellgroup Leader from a dropdown, or choose N/A when there is no group. The form no longer asks for a Cell Group Name; the existing Google Sheet Cell Group column is retained for compatibility and stores the selected leader for member records.
-- Ushering Head and Usherette are automatically assigned to Ushering Ministry in the form, import parser, and server API. Other users select from saved ministries; **Other** allows entry of a new ministry name.
-- The Excel and CSV import flows accept up to 200 users at a time, preview/validate rows, and report invalid rows. The user table has an explicit empty state when there are no users.
+- Cell Group Role choices are Cellgroup Leader, Cellgroup Member, and N/A. A Cellgroup Leader's name is generated from their personal name and appears as an option when assigning a Cellgroup Member. The form does not show a redundant Cell Leader Name field for leaders. Members select a saved leader or leave the leader blank until it is registered. One **Cell Leader Name** sheet column stores the leader's own name for leaders and the selected leader for members; there is no separate Cell Group Leader column.
+- Ushering Head, Ushering Assistant Head, and Usherette are automatically assigned to Ushering Ministry in the form, import parser, and server API. Other users select from saved ministries; **Other** allows entry of a new ministry name.
+- The Excel and CSV import flows accept up to 200 users at a time, preview/validate rows, and report invalid rows. Contact Number is optional; setting First Timer Attendee to Yes requires Invited By. The user table has an explicit empty state when there are no users.
 
 ### Superadmin Protection
 
 - There is one protected Superadmin account. Superadmin is not an assignable role for a new account or import, and API routes reject attempts to create another one.
 - The existing Superadmin record is shown in Manage Users but cannot be edited or deleted there.
+- Superadmin can change roles on any eligible non-protected record. Ushering Head can assign Church Member, Usherette, or Ushering Assistant Head; changing a roster-only record to a sign-in role requires a valid email and sends an activation link.
+- Ushering Assistant Head can add Church Member records and edit Church Member or Usherette information, but cannot assign roles.
 
 ## Manage Events
 
@@ -56,7 +61,7 @@ This document gathers the requested module changes, product decisions, and curre
 ## Shared Interface, Branding, and Account Controls
 
 - Authentication pages show **CHURCH OF THE LIVING GOD - NCR**, **Attendance System**, the supplied CLG-NCR logo, and the requested 1 Timothy 3:15 verse. The login greeting changes with the current time of day.
-- The system uses the supplied CLG-NCR branding. The loading and sidebar logo displays are circular.
+- The system uses the supplied CLG-NCR branding. The loading and sidebar logo displays are circular. During loading, the logo remains still while a ring spins around it; reduced-motion preferences disable the animation.
 - A burger control collapses or opens the sidebar on desktop and opens the navigation drawer on smaller screens. The profile/account control is placed after the module links in the sidebar.
 - The account dropdown contains My Profile, User Guide, Install App, Superadmin-only System Settings, and Sign Out. User Guide launches the guided in-app tour; Install App provides browser/device installation instructions.
 - The notification bell is clickable and opens a notification panel; its current empty state says there are no new notifications.
@@ -65,19 +70,20 @@ This document gathers the requested module changes, product decisions, and curre
 - App startup checks the sign-in session with a timeout and retries once after a network failure, then exits the loading screen and returns to sign-in if the session still cannot be loaded.
 - Visible interface copy and template headings use Title Case styling; user-entered names and email addresses retain their original casing.
 - Page spacing was increased and the top bar reduced to give the modules more usable space.
-- The app footer credits **© Renz Emmanuel Castro**.
+- The app and authentication page footers use the single credit **© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro**.
 
 ## Import Templates
 
-- The Excel workbook has a separate **Instructions** tab, a clean **User Information** data tab, and a hidden **Lists** tab that supplies dropdowns.
-- Excel dropdowns cover allowed roles, departments, Adult Group, Cell Group Role, saved Cell Group Leaders, and ministries. The existing protected Superadmin role is excluded. Usher roles are assigned Ushering Ministry automatically.
+- The Excel workbook has a separate **Instructions** tab, a clean **User Information** data tab, and a hidden **Lists** tab that supplies dropdowns. Cell Leader Name accepts a saved-leader dropdown for members and may stay blank for leader rows, whose names are generated from their personal information.
+- Excel dropdowns cover allowed roles, departments, Adult Group, Cell Group Role, saved Cell Group Leaders, ministries, and First Timer Attendee Yes/No. The existing protected Superadmin role is excluded. Usher roles are assigned Ushering Ministry automatically. Cell Leader Name is generated from the user's personal name for leader records.
 - The CSV template begins with a short guide followed by the data header row. The guide lists required and optional fields, email rules, and saved Cellgroup Leader names; CSV itself does not provide dropdown controls.
-- Both templates use **Cell Group Role** and **Cell Group Leader** columns and do not ask for a cell group name. Import accepts legacy **Cellgroup Status**, **Cell Group Name**, and **Cell Group** headers for compatibility.
+- Both templates use **Cell Group Role** and one **Cell Leader Name** column. Import accepts legacy **Cellgroup Status**, **Cell Group Leader**, **Cell Group Name**, and **Cell Group** headers for compatibility. Uploaded files are parsed in the browser and are not stored; confirmed records are written to the existing Google Sheet, while system-role auth data is saved in the auth database.
 - Template headings and instructions use Title Case. Keep the data headers unchanged and enter one user per row.
 
 ## Google Sheets And Data Layout
 
-- User records use the **User Information** tab with columns Role, Last Name, First Name, Middle Initial, Email, Age, Address, Local Area, Department, Cell Group, Ministry, Cell Group Role, and Adult Group. Adult Group is stored separately in column M.
+- User records use the **User Information** tab with 16 columns A–P: Role, Last Name, First Name, Middle Initial, Email, Age, Address, Local Area, Department, Cell Leader Name, Ministry, Cell Group Role, Adult Group, Contact Number, First Timer Attendee, and Invited By. Cell Leader Name is the single leader field for both leader and member rows. Contact numbers are stored as text to preserve leading zeroes. The sheet filter range covers columns A–P.
+- All application and authentication footers use **© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro**.
 - Attendance records use **Attendance logs** with columns Date, Event, Attendee, Time In, and Status.
 - The consolidated Attendance logs tab is the source of truth. The current app also creates per-event tabs as filtered views of that log; those tabs are generated for viewing and should not be maintained as separate data sources.
 - User-sheet operations resolve the actual User Information tab title from spreadsheet metadata and use bounded A1 ranges. Full-column ranges such as `'User Information'!A:Z` are normalized to bounded ranges. User reads, header setup, appends, edits, and deletes share this tab-resolution behavior to avoid the recurring range-parse error.
@@ -87,5 +93,19 @@ This document gathers the requested module changes, product decisions, and curre
 
 - The pre-existing Divine Service has no assumed start time. Set its actual start time in Manage Events before relying on Late detection.
 - Existing extra activities created before activity dates were added have no scheduled date. Edit each one in Manage Events and assign its date before recording attendance for it.
-- The local updated development server was previously available at `http://localhost:3001` when another process occupied port 3000.
-- Refer to [DEPLOYMENT.md](DEPLOYMENT.md) for deployment setup. Production environment variables and Google Sheets permissions must be configured for the deployed app.
+- The current local preview is at `http://localhost:3000`. The latest `npm run build` passed after the Cell Leader Name form and Excel/CSV template corrections. `git diff --check` also passed.
+- A local 500 occurred because the production build replaced a chunk in `.next` while the development server was running. The dev server was restarted and regenerated its development bundle; `/login` now returns HTTP 200. Avoid running `npm run build` concurrently with `npm run dev` in this workspace.
+- The changes in this workspace are still local and uncommitted/unpushed; no deployment has been performed. Production Vercel environment settings have not been verified from this workspace.
+- Vercel production must have `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the auth store intentionally rejects SQLite fallback on Vercel. It also needs the app/auth secret, production `APP_BASE_URL`, SMTP settings, Google Sheets credentials, and service-account Editor access. See [DEPLOYMENT.md](DEPLOYMENT.md).
+- No test attendee or test user was created. Existing user and attendance records were not cleared.
+
+## Saved Recall — December 18, 2026
+
+- **First Timer Attendee:** Available on user create/edit. When enabled, Invited By is required. Dashboard shows First Timers Today and does not display inviter details. Reports can filter by first-timer status and inviter; exports include both fields.
+- **Contact Number:** Optional for all user types and included in forms, user management, sheet data, and import templates.
+- **Cell Group:** There is one Cell Leader Name sheet/import column. The Manage Users form hides that redundant field for Cellgroup Leaders and derives the leader name from their personal name. Members may choose a saved leader or leave it blank until the leader is registered. Excel includes a saved-leader dropdown; CSV instructions explain the same rule.
+- **Google Sheet:** The live User Information tab was updated and verified as 16 columns A:P. The duplicate Q column was removed, the single Cell Leader Name column is used for leader/member association, and the filter covers A:P through row 1002. The existing member-to-leader value and cell note were preserved. Attendance logs remain on the Attendance logs tab.
+- **Import behavior:** Downloaded Excel/CSV templates include the current columns, including Contact Number, First Timer Attendee, Invited By, Cell Group Role, and Cell Leader Name. Excel includes dropdowns and an Instructions tab; CSV has a guide and no dropdowns. The browser reads and previews the selected file; after confirmation, valid records are posted individually. The original file is not uploaded or stored in Google Drive/server storage. User records go to the Google Sheet; only login-enabled account/auth data goes to the auth database.
+- **Auth database:** Local development uses SQLite; Vercel production uses Turso. It stores sign-in account records, password hashes, verification/reset tokens, and rate-limit state. Ordinary Church Member roster records and attendance remain in Google Sheets. The app has no fixed account-count cap; actual production usage is limited by the configured Turso plan and storage/usage quotas.
+- **Ushering Assistant Head:** Dashboard view, Attendance Entry, Manage Users add/edit without delete, Reports view without generation/export, and no Manage Events. Superadmin or Ushering Head can assign this role. Ushering Head can assign Church Member, Usherette, or Ushering Assistant Head. Superadmin is protected.
+- **Other saved UI updates:** Single app/footer credit is `© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro`. Loading keeps the logo still and animates a circular ring around it; reduced-motion settings disable the animation. Dashboard cards use equal sizing.

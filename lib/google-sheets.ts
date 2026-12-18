@@ -2,7 +2,7 @@ import { google } from "googleapis";
 import { isAccountRole, type AccountRole } from "./auth";
 
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "1ZDDqEzNLGRKEB-BdfzmpD8DoP75Dd2eTtPlJ7ZMiDII";
-const attendeeHeaders = ["Role", "Last Name", "First Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Cell Group", "Ministry", "Cell Group Role", "Adult Group"];
+const attendeeHeaders = ["Role", "Last Name", "First Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Cell Leader Name", "Ministry", "Cell Group Role", "Adult Group", "Contact Number", "First Timer Attendee", "Invited By"];
 const attendanceHeaders = ["Date", "Event", "Attendee", "Time In", "Status"];
 
 function getSheetsClient() {
@@ -189,13 +189,15 @@ export async function appendAttendance(values: string[]) {
 export async function appendAttendee(values: string[]) {
   const sheets = getSheetsClient();
   const userInformationTitle = await ensureAttendeeHeaders(sheets);
-  const range = `${quoteSheetTitle(userInformationTitle)}!A1:M10000`;
+  const range = `${quoteSheetTitle(userInformationTitle)}!A1:P10000`;
+  const row = [...values];
+  if (row[13]?.trim()) row[13] = `'${row[13].trim()}`;
   return sheets.spreadsheets.values.append({
     spreadsheetId,
     range,
     valueInputOption: "USER_ENTERED",
     insertDataOption: "INSERT_ROWS",
-    requestBody: { values: [values] }
+    requestBody: { values: [row] }
   });
 }
 
@@ -213,7 +215,8 @@ export async function readAttendeesSheet() {
   const sheets = getSheetsClient();
   const userInformationSheet = await getUserInformationSheet(sheets);
   const userInformationTitle = userInformationSheet.properties!.title!;
-  const range = `${quoteSheetTitle(userInformationTitle)}!A1:M10000`;
+  await ensureAttendeeHeaders(sheets);
+  const range = `${quoteSheetTitle(userInformationTitle)}!A1:P10000`;
   const result = await sheets.spreadsheets.values.get({ spreadsheetId, range });
   const rows = result.data.values || [];
   if (rows.length === 0 || !rows[0].some((cell) => cell.trim())) {
@@ -244,6 +247,9 @@ export type UserInformationRecord = {
   ministry: string;
   cellGroupRole: string;
   adultGroup: string;
+  contactNumber: string;
+  isFirstTimer: boolean;
+  invitedBy: string;
 };
 
 export async function listUserInformationRecords() {
@@ -259,10 +265,13 @@ export async function listUserInformationRecords() {
   const addressColumn = column("address");
   const localAreaColumn = column("local area", "localarea");
   const departmentColumn = column("department");
-  const cellGroupColumn = column("cell group", "cellgroup");
+  const cellGroupColumn = column("cell leader name", "cell group name", "cell group", "cellgroup");
   const ministryColumn = column("ministry");
   const cellGroupRoleColumn = column("cell group role", "cellgrouprole");
   const adultGroupColumn = column("adult group", "adultgroup");
+  const contactNumberColumn = column("contact number", "phone number", "phone");
+  const firstTimerColumn = column("first timer attendee", "1st timer attendee", "first timer", "1st timer");
+  const invitedByColumn = column("invited by", "inviter");
   const valueAt = (row: string[], index: number) => index >= 0 ? row[index]?.trim() || "" : "";
 
   return rows.slice(1).flatMap((row, index) => {
@@ -285,20 +294,40 @@ export async function listUserInformationRecords() {
       cellGroup: valueAt(row, cellGroupColumn),
       ministry: valueAt(row, ministryColumn),
       cellGroupRole: valueAt(row, cellGroupRoleColumn) || (valueAt(row, cellGroupColumn) ? "Cellgroup Member" : "N/A"),
-      adultGroup: valueAt(row, adultGroupColumn)
+      adultGroup: valueAt(row, adultGroupColumn),
+      contactNumber: valueAt(row, contactNumberColumn),
+      isFirstTimer: ["yes", "true", "1", "y"].includes(valueAt(row, firstTimerColumn).toLowerCase()),
+      invitedBy: valueAt(row, invitedByColumn)
     } satisfies UserInformationRecord];
   });
 }
 
-export async function updateUserInformationRecord(rowNumber: number, values: string[]) {
+export async function updateUserInformationRecord(rowNumber: number, values: string[], leaderNameChange?: { from: string; to: string }) {
   if (!Number.isInteger(rowNumber) || rowNumber < 2) throw new Error("Invalid user row.");
   const sheets = getSheetsClient();
   const userInformationSheet = await getUserInformationSheet(sheets);
-  await sheets.spreadsheets.values.update({
+  await ensureAttendeeHeaders(sheets);
+  const row = [...values];
+  if (row[13]?.trim()) row[13] = `'${row[13].trim()}`;
+  const title = quoteSheetTitle(userInformationSheet.properties!.title!);
+  const data = [{ range: `${title}!A${rowNumber}:P${rowNumber}`, values: [row] }];
+  if (leaderNameChange?.from.trim() && leaderNameChange.to.trim()
+    && leaderNameChange.from.trim().toLowerCase() !== leaderNameChange.to.trim().toLowerCase()) {
+    const { rows } = await readAttendeesSheet();
+    const headers = (rows[0] || []).map((value) => value.trim().toLowerCase().replace(/\s+/g, " "));
+    const roleColumn = headers.indexOf("cell group role");
+    const leaderColumn = headers.indexOf("cell leader name");
+    rows.slice(1).forEach((member, index) => {
+      if (index + 2 === rowNumber || roleColumn < 0 || leaderColumn < 0) return;
+      if (member[roleColumn]?.trim() === "Cellgroup Member"
+        && member[leaderColumn]?.trim().toLowerCase() === leaderNameChange.from.trim().toLowerCase()) {
+        data.push({ range: `${title}!J${index + 2}`, values: [[leaderNameChange.to.trim()]] });
+      }
+    });
+  }
+  await sheets.spreadsheets.values.batchUpdate({
     spreadsheetId,
-    range: `${quoteSheetTitle(userInformationSheet.properties!.title!)}!A${rowNumber}:M${rowNumber}`,
-    valueInputOption: "USER_ENTERED",
-    requestBody: { values: [values] }
+    requestBody: { valueInputOption: "USER_ENTERED", data }
   });
 }
 
@@ -346,10 +375,18 @@ export async function findUserAccountByEmail(email: string) {
 async function ensureAttendeeHeaders(sheets: ReturnType<typeof google.sheets>) {
   const userInformationSheet = await getUserInformationSheet(sheets);
   const userInformationTitle = userInformationSheet.properties!.title!;
-  const headerRange = `${quoteSheetTitle(userInformationTitle)}!A1:M1`;
+  const headerRange = `${quoteSheetTitle(userInformationTitle)}!A1:P1`;
   const current = await sheets.spreadsheets.values.get({ spreadsheetId, range: headerRange });
   const currentHeaders = current.data.values?.[0] || [];
   if (currentHeaders.some((cell) => cell.trim())) {
+    if (["cell group", "cell group name"].includes(currentHeaders[9]?.trim().toLowerCase() || "")) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `${quoteSheetTitle(userInformationTitle)}!J1`,
+        valueInputOption: "RAW",
+        requestBody: { values: [["Cell Leader Name"]] }
+      });
+    }
     if (!currentHeaders.some((cell) => cell.trim().toLowerCase() === "cell group role")) {
       await sheets.spreadsheets.values.update({
         spreadsheetId,
@@ -364,6 +401,42 @@ async function ensureAttendeeHeaders(sheets: ReturnType<typeof google.sheets>) {
         range: `${quoteSheetTitle(userInformationTitle)}!M1`,
         valueInputOption: "RAW",
         requestBody: { values: [["Adult Group"]] }
+      });
+    }
+    const addedHeaders = [
+      ["contact number", "N1", "Contact Number"],
+      ["first timer attendee", "O1", "First Timer Attendee"],
+      ["invited by", "P1", "Invited By"]
+    ] as const;
+    for (const [normalizedHeader, cell, displayHeader] of addedHeaders) {
+      if (!currentHeaders.some((header) => header.trim().toLowerCase() === normalizedHeader)) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId,
+          range: `${quoteSheetTitle(userInformationTitle)}!${cell}`,
+          valueInputOption: "RAW",
+          requestBody: { values: [[displayHeader]] }
+        });
+      }
+    }
+    const sheetId = userInformationSheet.properties?.sheetId;
+    if (sheetId !== undefined) {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: {
+          requests: [{
+            setBasicFilter: {
+              filter: {
+                range: {
+                  sheetId,
+                  startRowIndex: 0,
+                  endRowIndex: Math.min(userInformationSheet.properties?.gridProperties?.rowCount || 1002, 1002),
+                  startColumnIndex: 0,
+                  endColumnIndex: attendeeHeaders.length
+                }
+              }
+            }
+          }]
+        }
       });
     }
     return userInformationTitle;
@@ -409,7 +482,7 @@ async function ensureAttendeeHeaders(sheets: ReturnType<typeof google.sheets>) {
               range: {
                 sheetId,
                 startRowIndex: 0,
-                endRowIndex: userInformationSheet.properties?.gridProperties?.rowCount || 1000,
+                endRowIndex: Math.min(userInformationSheet.properties?.gridProperties?.rowCount || 1002, 1002),
                 startColumnIndex: 0,
                 endColumnIndex: attendeeHeaders.length
               }

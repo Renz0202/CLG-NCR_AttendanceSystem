@@ -16,7 +16,7 @@ export default function AuthBranding() {
           <cite>— 1 Timothy 3:15</cite>
         </blockquote>
       </div>
-      <div className="login-visual-footer"><span>CLG-NCR</span><span>© Renz Emmanuel Castro</span></div>
+
     </section>
   );
 }

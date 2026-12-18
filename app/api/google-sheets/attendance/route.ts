@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { appendAttendance, readAttendanceSheet } from "../../../../lib/google-sheets";
 import { listEvents, weekdays } from "../../../../lib/event-store";
+import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,10 @@ function weekdayFromDateKey(value: string) {
   return weekdays[date.getUTCDay()];
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const viewerRole = await getVerifiedAccountRole(request.headers);
+  if (!viewerRole) return NextResponse.json({ ok: false, error: "Your session is no longer active. Sign in again." }, { status: 401 });
+  if (viewerRole === "Usherette" || viewerRole === "Church Member") return NextResponse.json({ ok: false, error: "Your account cannot view attendance reports." }, { status: 403 });
   try {
     const result = await readAttendanceSheet();
     return NextResponse.json({ ok: true, rows: result.rows });
@@ -26,6 +30,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const editorRole = await getVerifiedAccountRole(request.headers);
+  if (!editorRole) return NextResponse.json({ ok: false, error: "Your session is no longer active. Sign in again." }, { status: 401 });
+  if (editorRole === "Church Member") return NextResponse.json({ ok: false, error: "Your account cannot record attendance." }, { status: 403 });
   try {
     const body = await request.json() as { date?: string; service?: string; name?: string; time?: string; status?: string };
     if (!body.date || !body.service || !body.name || !body.time) {

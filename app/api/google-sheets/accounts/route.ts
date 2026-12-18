@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { appendAttendee, findUserAccountByEmail, listUserInformationRecords } from "../../../../lib/google-sheets";
 import { isAccountRole, type AccountRole } from "../../../../lib/auth";
+import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
 import { deleteActionToken, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, listAuthUsers, saveAuthUser } from "../../../../lib/auth-store";
 import { isEmailDeliveryConfigured, sendPasswordActionEmail } from "../../../../lib/auth-email";
 
@@ -29,6 +30,9 @@ type ManagedUser = {
   cellGroup: string;
   ministry: string;
   cellGroupRole: string;
+  contactNumber: string;
+  isFirstTimer: boolean;
+  invitedBy: string;
 };
 
 function getStatus(authUser: Awaited<ReturnType<typeof listAuthUsers>>[number] | undefined, role: AccountRole) {
@@ -55,9 +59,10 @@ function getAccountsErrorMessage(error: unknown) {
 }
 
 export async function GET(request: Request) {
-  const viewerRole = request.headers.get("x-clg-account-role");
+  const viewerRole = await getVerifiedAccountRole(request.headers);
   const viewerEmail = (request.headers.get("x-clg-account-email") || "").trim().toLowerCase();
-  if (viewerRole !== "Superadmin" && viewerRole !== "Ushering Head") {
+  if (!viewerRole) return NextResponse.json({ ok: false, error: "Your session is no longer active. Sign in again." }, { status: 401 });
+  if (viewerRole !== "Superadmin" && viewerRole !== "Ushering Head" && viewerRole !== "Ushering Assistant Head") {
     return NextResponse.json({ ok: false, error: "Your account cannot manage user accounts." }, { status: 403 });
   }
 
@@ -102,7 +107,10 @@ export async function GET(request: Request) {
         adultGroup: "",
         cellGroup: "",
         cellGroupRole: "",
-        ministry: ""
+        ministry: "",
+        contactNumber: "",
+        isFirstTimer: false,
+        invitedBy: ""
       });
     }
 
@@ -125,13 +133,18 @@ export async function GET(request: Request) {
         adultGroup: "",
         cellGroup: "",
         cellGroupRole: "",
-        ministry: ""
+        ministry: "",
+        contactNumber: "",
+        isFirstTimer: false,
+        invitedBy: ""
       });
     }
 
     const visibleUsers = viewerRole === "Ushering Head"
-      ? users.filter((user) => user.role === "Church Member" || user.role === "Usherette")
-      : users;
+      ? users.filter((user) => ["Church Member", "Usherette", "Ushering Assistant Head"].includes(user.role))
+      : viewerRole === "Ushering Assistant Head"
+        ? users.filter((user) => user.role === "Church Member" || user.role === "Usherette")
+        : users;
     return NextResponse.json({ ok: true, users: visibleUsers });
   } catch (error) {
     return NextResponse.json({ ok: false, error: getAccountsErrorMessage(error) }, { status: 500 });
@@ -139,8 +152,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const creatorRole = request.headers.get("x-clg-account-role");
-  if (creatorRole !== "Superadmin" && creatorRole !== "Ushering Head") {
+  const creatorRole = await getVerifiedAccountRole(request.headers);
+  if (!creatorRole) return NextResponse.json({ ok: false, error: "Your session is no longer active. Sign in again." }, { status: 401 });
+  if (creatorRole !== "Superadmin" && creatorRole !== "Ushering Head" && creatorRole !== "Ushering Assistant Head") {
     return NextResponse.json({ ok: false, error: "Your account cannot create users." }, { status: 403 });
   }
 
@@ -148,7 +162,7 @@ export async function POST(request: Request) {
     const body = await request.json() as {
       firstName?: string; lastName?: string; middleInitial?: string; email?: string; role?: string;
       age?: string; address?: string; localArea?: string; department?: string; cellGroup?: string; ministry?: string;
-      cellGroupRole?: string; adultGroup?: string;
+      cellGroupRole?: string; adultGroup?: string; contactNumber?: string; isFirstTimer?: boolean | string; invitedBy?: string;
     };
     const firstName = body.firstName?.trim() || "";
     const lastName = body.lastName?.trim() || "";
@@ -160,10 +174,15 @@ export async function POST(request: Request) {
     const localArea = body.localArea?.trim() || "";
     const department = body.department?.trim() || "";
     const adultGroup = body.adultGroup?.trim() || "";
-    const cellGroup = body.cellGroup?.trim() || "";
+    const contactNumber = body.contactNumber?.trim() || "";
+    const isFirstTimer = body.isFirstTimer === true || ["yes", "true", "1", "y"].includes(String(body.isFirstTimer || "").trim().toLowerCase());
+    const invitedBy = isFirstTimer ? body.invitedBy?.trim() || "" : "";
+    let cellGroup = body.cellGroup?.trim() || "";
     let cellGroupRole = body.cellGroupRole?.trim() || "N/A";
-    if (cellGroupRole === "Cellgroup Member" && (!cellGroup || cellGroup.toLowerCase() === "n/a")) cellGroupRole = "N/A";
-    const ministry = role === "Ushering Head" || role === "Usherette" ? usheringMinistry : body.ministry?.trim() || "";
+    if (cellGroupRole === "Cellgroup Leader") cellGroup = toManagedUserName(firstName, middleInitial, lastName);
+    if (cellGroupRole === "Cellgroup Member" && cellGroup.toLowerCase() === "n/a") cellGroupRole = "N/A";
+    if (cellGroupRole === "N/A") cellGroup = "";
+    const ministry = ["Ushering Head", "Ushering Assistant Head", "Usherette"].includes(role) ? usheringMinistry : body.ministry?.trim() || "";
 
     if (!firstName || !lastName || !isAccountRole(role)) {
       return NextResponse.json({ ok: false, error: "Enter a first name, last name, and valid role." }, { status: 400 });
@@ -171,13 +190,19 @@ export async function POST(request: Request) {
     if (role === "Superadmin") {
       return NextResponse.json({ ok: false, error: "Superadmin is reserved for the existing protected account." }, { status: 403 });
     }
-    if (creatorRole === "Ushering Head" && !["Usherette", "Church Member"].includes(role)) {
-      return NextResponse.json({ ok: false, error: "Ushering Head can manage Usherette and Church Member records only." }, { status: 403 });
+    if (creatorRole === "Ushering Head" && !["Ushering Assistant Head", "Usherette", "Church Member"].includes(role)) {
+      return NextResponse.json({ ok: false, error: "Ushering Head can create Ushering Assistant Head, Usherette, and Church Member records only." }, { status: 403 });
+    }
+    if (creatorRole === "Ushering Assistant Head" && role !== "Church Member") {
+      return NextResponse.json({ ok: false, error: "Ushering Assistant Head can add Church Member records only. System roles are assigned by Superadmin or Ushering Head." }, { status: 403 });
     }
     const numericAge = Number(age);
     if (!localArea || (age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) || (department && !validDepartments.includes(department)) || (adultGroup && (department !== "Adult" || !validAdultGroups.includes(adultGroup))) || !["Cellgroup Leader", "Cellgroup Member", "N/A"].includes(cellGroupRole)) {
       return NextResponse.json({ ok: false, error: "Enter a local area. Check optional age, department, adult group, and cell group role values." }, { status: 400 });
     }
+    if (contactNumber.length > 32) return NextResponse.json({ ok: false, error: "Contact numbers can be up to 32 characters." }, { status: 400 });
+    if (isFirstTimer && !invitedBy) return NextResponse.json({ ok: false, error: "Enter who invited this first-time attendee." }, { status: 400 });
+    if (invitedBy.length > 120) return NextResponse.json({ ok: false, error: "Inviter names can be up to 120 characters." }, { status: 400 });
     if (role === "Church Member") {
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return NextResponse.json({ ok: false, error: "Enter a valid email address." }, { status: 400 });
@@ -185,7 +210,7 @@ export async function POST(request: Request) {
       if (email && (await findUserAccountByEmail(email) || await getAuthUser(email))) {
         return NextResponse.json({ ok: false, error: "A user with this email already exists." }, { status: 409 });
       }
-      await appendAttendee([role, lastName, firstName, middleInitial, email, age, address, localArea, department, cellGroupRole === "N/A" ? "" : cellGroup, ministry, cellGroupRole, adultGroup]);
+      await appendAttendee([role, lastName, firstName, middleInitial, email, age, address, localArea, department, cellGroup, ministry, cellGroupRole, adultGroup, contactNumber, isFirstTimer ? "Yes" : "No", invitedBy]);
       return NextResponse.json({ ok: true, user: { email, name: toManagedUserName(firstName, middleInitial, lastName), role } }, { status: 201 });
     }
 
@@ -204,7 +229,7 @@ export async function POST(request: Request) {
     const name = toManagedUserName(firstName, middleInitial, lastName);
     await saveAuthUser({ email, name, role });
     try {
-      await appendAttendee([role, lastName, firstName, middleInitial, email, age, address, localArea, department, cellGroupRole === "N/A" ? "" : cellGroup, ministry, cellGroupRole, adultGroup]);
+      await appendAttendee([role, lastName, firstName, middleInitial, email, age, address, localArea, department, cellGroup, ministry, cellGroupRole, adultGroup, contactNumber, isFirstTimer ? "Yes" : "No", invitedBy]);
     } catch (error) {
       await deleteAuthUserIfUnverified(email);
       throw error;

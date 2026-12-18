@@ -24,19 +24,23 @@ async function notifySuccess(message: string) {
 type AttendanceStatus = "Present" | "Late" | "Absent" | "Not marked";
 type ReportStatusFilter = "All statuses" | "Present" | "Late" | "Absent";
 type GeneratedAttendanceReport = {
-  rows: AttendanceRecord[];
+  rows: ReportAttendanceRecord[];
   generatedAt: string;
   dateFrom: string;
   dateTo: string;
   service: string;
   attendee: string;
   status: ReportStatusFilter;
+  firstTimer: string;
+  invitedBy: string;
 };
+type ReportAttendanceRecord = AttendanceRecord & { isFirstTimer: boolean; invitedBy: string };
 type ServiceType = string;
 
 function getAccessibleViews(role: AccountRole): string[] {
   if (role === "Usherette") return ["Attendance Entry"];
   const views = ["Dashboard", "Attendance Entry", "Reports"];
+  if (role === "Ushering Assistant Head") return [...views, "Manage Users"];
   return role === "Superadmin" || role === "Ushering Head"
     ? [...views, "Manage Users", "Manage Events"]
     : views;
@@ -53,6 +57,9 @@ type Attendee = {
   firstName: string;
   middleInitial: string;
   email: string;
+  contactNumber: string;
+  isFirstTimer: boolean;
+  invitedBy: string;
   age: string;
   address: string;
   localArea: string;
@@ -83,6 +90,9 @@ type SystemUser = {
   lastName: string;
   firstName: string;
   middleInitial: string;
+  contactNumber: string;
+  isFirstTimer: boolean;
+  invitedBy: string;
   age: string;
   address: string;
   localArea: string;
@@ -117,17 +127,29 @@ type ChurchEvent = {
 };
 
 const initialAttendees: Attendee[] = [];
-const accountRoleOptions: AccountRole[] = ["Superadmin", "Ushering Head", "Usherette", "Church Member"];
-const importableAccountRoleOptions: AccountRole[] = ["Ushering Head", "Usherette", "Church Member"];
-const emptyPersonalInformation: PersonalInformation = { role: "Church Member", lastName: "", firstName: "", middleInitial: "", email: "", age: "", address: "", localArea: "", department: "", adultGroup: "", cellGroup: "", cellGroupRole: "N/A", ministry: "" };
+const accountRoleOptions: AccountRole[] = ["Superadmin", "Ushering Head", "Ushering Assistant Head", "Usherette", "Church Member"];
+const importableAccountRoleOptions: AccountRole[] = ["Ushering Head", "Ushering Assistant Head", "Usherette", "Church Member"];
+const headAssignableRoleOptions: AccountRole[] = ["Ushering Assistant Head", "Usherette", "Church Member"];
+function getAssignableAccountRoles(role: AccountRole | null): AccountRole[] {
+  if (role === "Superadmin") return importableAccountRoleOptions;
+  if (role === "Ushering Head") return headAssignableRoleOptions;
+  return role === "Ushering Assistant Head" ? ["Church Member"] : [];
+}
+const emptyPersonalInformation: PersonalInformation = { role: "Church Member", lastName: "", firstName: "", middleInitial: "", email: "", contactNumber: "", isFirstTimer: false, invitedBy: "", age: "", address: "", localArea: "", department: "", adultGroup: "", cellGroup: "", cellGroupRole: "N/A", ministry: "" };
 const departmentOptions: Department[] = ["Adult", "Youth", "Young Professional", "Kids"];
 const adultGroupOptions: Exclude<AdultGroup, "">[] = ["Mens", "Womens"];
 const usheringMinistry = "Ushering Ministry";
-const isUsheringRole = (role: AccountRole) => role === "Ushering Head" || role === "Usherette";
+const isUsheringRole = (role: AccountRole) => role === "Ushering Head" || role === "Ushering Assistant Head" || role === "Usherette";
 const cellGroupRoleOptions: CellGroupRole[] = ["Cellgroup Leader", "Cellgroup Member", "N/A"];
 const weekdayOptions = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const statusOptions: Array<AttendanceStatus | "All statuses"> = ["All statuses", "Present", "Late", "Absent", "Not marked"];
 const reportStatusOptions: ReportStatusFilter[] = ["All statuses", "Present", "Late", "Absent"];
+
+function getManagedUserCellGroupLabel(user: SystemUser) {
+  if (user.cellGroupRole === "N/A") return "N/A";
+  if (user.cellGroupRole === "Cellgroup Leader") return user.cellGroup || user.name || "—";
+  return user.cellGroup || "No leader assigned yet";
+}
 function parseCsv(text: string) {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -290,6 +312,8 @@ export default function Home() {
   const [reportService, setReportService] = useState("");
   const [reportDateFrom, setReportDateFrom] = useState("");
   const [reportDateTo, setReportDateTo] = useState("");
+  const [reportFirstTimer, setReportFirstTimer] = useState("all");
+  const [reportInvitedBy, setReportInvitedBy] = useState("");
   const [generatedReport, setGeneratedReport] = useState<GeneratedAttendanceReport | null>(null);
 
   useEffect(() => {
@@ -414,6 +438,7 @@ export default function Home() {
   }, [attendanceRecords, attendees]);
 
   const serviceAttendees = useMemo(() => attendees.filter((person) => !serviceFilter || person.service === serviceFilter), [attendees, serviceFilter]);
+  const attendeeByName = useMemo(() => new Map(attendees.map((person) => [person.name.trim().toLowerCase(), person])), [attendees]);
   const counts = useMemo(() => {
     const todaysAttendance = new Map<string, AttendanceRecord>();
     attendanceRecords.forEach((record) => {
@@ -426,6 +451,16 @@ export default function Home() {
     const absent = rows.filter((record) => record.status === "Absent").length;
     return { present, late, absent, total: present + late + absent };
   }, [attendanceRecords, serviceFilter]);
+  const firstTimersToday = useMemo(() => {
+    const rows = new Map<string, ReportAttendanceRecord>();
+    attendanceRecords.forEach((record) => {
+      if (reportDateKey(record.date) !== todayDateInput() || (serviceFilter && record.service !== serviceFilter) || !["Present", "Late"].includes(record.status)) return;
+      const person = attendeeByName.get(record.name.trim().toLowerCase());
+      if (!person?.isFirstTimer) return;
+      rows.set(`${record.service}|${record.name.trim().toLowerCase()}`, { ...record, isFirstTimer: true, invitedBy: person.invitedBy });
+    });
+    return Array.from(rows.values());
+  }, [attendanceRecords, serviceFilter, attendeeByName]);
 
   const filteredAttendees = useMemo(() => serviceAttendees.filter((person) => {
     const matchesQuery = person.name.toLowerCase().includes(query.toLowerCase());
@@ -436,15 +471,23 @@ export default function Home() {
   const ministryOptions = useMemo(() => [...new Set([usheringMinistry, ...attendees.map((person) => person.ministry), ...systemUsers.map((user) => user.ministry)].map((value) => value.trim()).filter(Boolean))].sort((first, second) => first.localeCompare(second)), [attendees, systemUsers]);
 
   const entryCandidates = useMemo(() => attendees.filter((person) => person.name.toLowerCase().includes(entrySearch.toLowerCase())), [attendees, entrySearch]);
-  const reportRows = useMemo(() => attendanceRecords.filter((record) => {
+  const reportRows = useMemo(() => attendanceRecords.flatMap((record) => {
+    const person = attendeeByName.get(record.name.trim().toLowerCase());
+    const isFirstTimer = Boolean(person?.isFirstTimer);
+    const invitedBy = person?.invitedBy || "";
     const matchesName = record.name.toLowerCase().includes(reportSearch.toLowerCase());
     const matchesStatus = reportStatus === "All statuses" || record.status === reportStatus;
     const matchesService = !reportService || record.service === reportService;
     const recordDate = reportDateKey(record.date);
     const matchesDateFrom = !reportDateFrom || Boolean(recordDate && recordDate >= reportDateFrom);
     const matchesDateTo = !reportDateTo || Boolean(recordDate && recordDate <= reportDateTo);
-    return matchesName && matchesStatus && matchesService && matchesDateFrom && matchesDateTo;
-  }), [attendanceRecords, reportSearch, reportStatus, reportService, reportDateFrom, reportDateTo]);
+    const matchesFirstTimer = reportFirstTimer === "all" || (reportFirstTimer === "first" ? isFirstTimer : !isFirstTimer);
+    const matchesInviter = !reportInvitedBy || invitedBy === reportInvitedBy;
+    return matchesName && matchesStatus && matchesService && matchesDateFrom && matchesDateTo && matchesFirstTimer && matchesInviter
+      ? [{ ...record, isFirstTimer, invitedBy }]
+      : [];
+  }), [attendanceRecords, attendeeByName, reportSearch, reportStatus, reportService, reportDateFrom, reportDateTo, reportFirstTimer, reportInvitedBy]);
+  const reportInviterOptions = useMemo(() => [...new Set(attendees.filter((person) => person.isFirstTimer).map((person) => person.invitedBy.trim()).filter(Boolean))].sort((first, second) => first.localeCompare(second)), [attendees]);
   const reportEventOptions = useMemo(() => [...new Set([...events.map((event) => event.name), ...attendanceRecords.map((record) => record.service)])].sort((first, second) => first.localeCompare(second)), [events, attendanceRecords]);
   const weeklyEvents = useMemo(() => events.filter((event) => event.eventType === "weekly"), [events]);
   const additionalEvents = useMemo(() => events.filter((event) => event.eventType === "activity"), [events]);
@@ -480,6 +523,7 @@ export default function Home() {
   }
 
   function generateReportPreview() {
+    if (accountRole === "Ushering Assistant Head") return;
     setGeneratedReport({
       rows: [...reportRows],
       generatedAt: new Date().toISOString(),
@@ -487,13 +531,16 @@ export default function Home() {
       dateTo: reportDateTo,
       service: reportService,
       attendee: reportSearch.trim(),
-      status: reportStatus
+      status: reportStatus,
+      firstTimer: reportFirstTimer,
+      invitedBy: reportInvitedBy
     });
   }
 
   function exportCsv(rows = reportRows) {
-    const headers = ["Date", "Event", "Attendee", "Time In", "Status"];
-    const csvRows = rows.map((record) => [record.date, record.service, record.name, record.time, record.status]);
+    if (accountRole === "Ushering Assistant Head") return;
+    const headers = ["Date", "Event", "Attendee", "Time In", "Status", "First Timer Attendee", "Invited By"];
+    const csvRows = rows.map((record) => [record.date, record.service, record.name, record.time, record.status, record.isFirstTimer ? "Yes" : "No", record.invitedBy]);
     const csv = [headers, ...csvRows].map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -677,7 +724,7 @@ export default function Home() {
   }
 
   function downloadUserImportTemplate() {
-    const availableRoles = accountRole === "Ushering Head" ? ["Church Member", "Usherette"] : importableAccountRoleOptions;
+    const availableRoles = getAssignableAccountRoles(accountRole);
     const blob = createUserImportWorkbook({
       roles: availableRoles,
       departments: departmentOptions,
@@ -699,9 +746,11 @@ export default function Home() {
     const guide = [
       ["CLG-NCR User Information CSV Guide"],
       ["Required: First Name, Last Name, and Local Area."],
-      ["Optional: Middle Initial, Age, Address, Department, Adult Group, Cell Group Role, and Ministry."],
-      ["Email is optional for Church Members; Usherette and Ushering Head need an email for login."],
-      [`For Cellgroup Member, use the leader's full name in Cell Group Leader. Use N/A when there is no cell group. Do not enter a cell group name. Available leaders: ${leaders.join("; ") || "none saved yet"}.`],
+      ["Optional: Middle Initial, Contact Number, Age, Address, Department, Adult Group, Cell Group Role, Ministry, and First Timer Attendee."],
+      ["If First Timer Attendee is Yes, enter the inviter in Invited By."],
+      ["Email is optional for Church Members; Usherette, Ushering Assistant Head, and Ushering Head need an email for login."],
+      ["Cell Leader Name is automatic for Cellgroup Leaders. For Cellgroup Members, select or enter their leader name. Leave blank if that leader is not registered yet; use N/A only if there is no group."],
+      [`Available leaders: ${leaders.join("; ") || "none saved yet"}.`],
       []
     ];
     const rows = [...guide, userImportHeaders];
@@ -741,7 +790,9 @@ export default function Home() {
         : parseCsv(await file.text()).map((row, index) => ({ row, rowNumber: index + 1 }));
       const headerRowIndex = records.findIndex((row) => {
         const rowHeaders = new Set(row.row.map(normalizeHeader));
-        return userImportHeaders.every((header) => [header, ...(userImportHeaderAliases[header] || [])].some((alias) => rowHeaders.has(normalizeHeader(alias))));
+        const baseHeaders = userImportHeaders.slice(0, 11).every((header) => [header, ...(userImportHeaderAliases[header] || [])].some((alias) => rowHeaders.has(normalizeHeader(alias))));
+        const hasCellGroupColumn = ["cell leader name", "cell group name", "cell group leader", "cell group"].some((header) => rowHeaders.has(header));
+        return baseHeaders && hasCellGroupColumn;
       });
       if (headerRowIndex < 0) {
         setUserImportError("Could not find the template column headers. Keep the User Information header row unchanged.");
@@ -750,10 +801,6 @@ export default function Home() {
       const headerIndexes = new Map<string, number>();
       (records[headerRowIndex]?.row || []).forEach((header, index) => headerIndexes.set(normalizeHeader(header), index));
       if (!headerIndexes.has("cell group role") && headerIndexes.has("cellgroup status")) headerIndexes.set("cell group role", headerIndexes.get("cellgroup status")!);
-      if (!headerIndexes.has("cell group leader")) {
-        const legacyLeaderColumn = headerIndexes.get("cell group name") ?? headerIndexes.get("cell group");
-        if (legacyLeaderColumn !== undefined) headerIndexes.set("cell group leader", legacyLeaderColumn);
-      }
       const dataRows = records.slice(headerRowIndex + 1).filter(({ row }) => row.some((cell) => cell.trim()));
       if (!dataRows.length) {
         setUserImportError("The file has no user rows yet. Add users below the header row in User Information and upload it again.");
@@ -770,13 +817,17 @@ export default function Home() {
         const rawRole = read(row, "Role");
         const role = accountRoleOptions.find((option) => option.toLowerCase() === rawRole.toLowerCase()) || "Church Member";
         if (rawRole.toLowerCase() === "superadmin") errors.push("Superadmin is reserved for the existing protected account and cannot be assigned to another user.");
-        else if (!importableAccountRoleOptions.some((option) => option.toLowerCase() === rawRole.toLowerCase())) errors.push("Role must be Church Member, Usherette, or Ushering Head.");
+        else if (!getAssignableAccountRoles(accountRole).some((option) => option.toLowerCase() === rawRole.toLowerCase())) errors.push("Role must be " + getAssignableAccountRoles(accountRole).join(", ") + ".");
 
         const firstName = read(row, "First name");
         const lastName = read(row, "Last name");
         const email = read(row, "Email");
         const age = read(row, "Age");
         const address = read(row, "Address");
+        const contactNumber = read(row, "Contact Number");
+        const rawFirstTimer = read(row, "First Timer Attendee");
+        const isFirstTimer = ["yes", "true", "1", "y"].includes(rawFirstTimer.toLowerCase());
+        const invitedBy = read(row, "Invited By");
         const localArea = read(row, "Local area");
         const rawDepartment = read(row, "Department");
         const department = departmentOptions.find((option) => option.toLowerCase() === rawDepartment.toLowerCase()) || "";
@@ -785,7 +836,20 @@ export default function Home() {
         const rawCellGroupRole = read(row, "Cell Group Role");
         const selectedCellGroupRole = cellGroupRoleOptions.find((option) => option.toLowerCase() === rawCellGroupRole.toLowerCase());
         let cellGroupRole = selectedCellGroupRole || "N/A";
-        let cellGroup = read(row, "Cell Group Leader");
+        const hasCellLeaderNameColumn = headerIndexes.has("cell leader name");
+        const hasLegacyCellGroupNameColumn = headerIndexes.has("cell group name");
+        const hasLegacyCellGroupLeaderColumn = headerIndexes.has("cell group leader");
+        const hasLegacyCellGroupColumn = headerIndexes.has("cell group");
+        let cellGroup = hasCellLeaderNameColumn
+          ? read(row, "Cell Leader Name")
+          : cellGroupRole === "Cellgroup Member" && hasLegacyCellGroupLeaderColumn
+            ? read(row, "Cell Group Leader")
+            : hasLegacyCellGroupNameColumn
+              ? read(row, "Cell Group Name")
+              : hasLegacyCellGroupColumn
+                ? read(row, "Cell Group")
+                : "";
+        if (cellGroupRole === "Cellgroup Leader") cellGroup = [firstName, read(row, "Middle initial").replace(/\.$/, ""), lastName].filter(Boolean).join(" ");
         const enteredMinistry = read(row, "Ministry");
         const ministry = isUsheringRole(role) ? usheringMinistry : enteredMinistry;
 
@@ -793,13 +857,19 @@ export default function Home() {
         if (!lastName) errors.push("Last name is required.");
         const numericAge = Number(age);
         if (age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) errors.push("Age must be between 1 and 120 when provided.");
+        if (contactNumber.length > 32) errors.push("Contact Number can be up to 32 characters.");
+        if (rawFirstTimer && !["yes", "no", "true", "false", "1", "0", "y", "n"].includes(rawFirstTimer.toLowerCase())) errors.push("First Timer Attendee must be Yes or No.");
+        if (isFirstTimer && !invitedBy) errors.push("Invited By is required for first-time attendees.");
         if (!localArea) errors.push("Local area is required.");
         if (rawDepartment && !department) errors.push("Department must match one of the template options when provided.");
         if (rawAdultGroup && !adultGroup) errors.push("Adult Group must be Mens or Womens when provided.");
         if (adultGroup && department !== "Adult") errors.push("Adult Group can only be set when Department is Adult.");
         if (rawCellGroupRole && !selectedCellGroupRole) errors.push("Cell Group Role must be Cellgroup Leader, Cellgroup Member, or N/A.");
-        if (cellGroupRole === "Cellgroup Member" && (!cellGroup || cellGroup.toLowerCase() === "n/a")) cellGroupRole = "N/A";
-        if (cellGroupRole !== "Cellgroup Member") cellGroup = "";
+        if (cellGroupRole === "Cellgroup Member" && cellGroup.toLowerCase() === "n/a") {
+          cellGroupRole = "N/A";
+          cellGroup = "";
+        }
+        if (cellGroupRole === "N/A") cellGroup = "";
         if (role === "Church Member") {
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push("Email address is invalid.");
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -815,6 +885,9 @@ export default function Home() {
             lastName,
             middleInitial: read(row, "Middle initial").replace(/\.$/, ""),
             email,
+            contactNumber,
+            isFirstTimer,
+            invitedBy: isFirstTimer ? invitedBy : "",
             age,
             address,
             localArea,
@@ -896,12 +969,15 @@ export default function Home() {
       const firstNameColumn = column("first name", "firstname");
       const middleInitialColumn = column("middle initial", "middleinitial");
       const emailColumn = column("email");
+      const contactNumberColumn = column("contact number", "phone number", "phone");
+      const firstTimerColumn = column("first timer attendee", "1st timer attendee", "first timer", "1st timer");
+      const invitedByColumn = column("invited by", "inviter");
       const ageColumn = column("age");
       const addressColumn = column("address");
       const localAreaColumn = column("local area", "localarea");
       const departmentColumn = column("department");
       const adultGroupColumn = column("adult group", "adultgroup");
-      const cellGroupColumn = column("cell group", "cellgroup");
+      const cellGroupColumn = column("cell leader name", "cell group name", "cell group", "cellgroup");
       const cellGroupRoleColumn = column("cell group role", "cellgrouprole");
       const ministryColumn = column("ministry");
       const hasRoleColumn = roleColumn !== undefined || (!hasPersonalInfoHeader && firstRow.length >= 11);
@@ -933,6 +1009,9 @@ export default function Home() {
               firstName: read(firstNameColumn, hasRoleColumn ? 2 : 1),
               middleInitial: read(middleInitialColumn, hasRoleColumn ? 3 : 2),
               email: hasEmailColumn ? read(emailColumn, hasRoleColumn ? 4 : 3) : "",
+              contactNumber: read(contactNumberColumn, -1),
+              isFirstTimer: ["yes", "true", "1", "y"].includes(read(firstTimerColumn, -1).trim().toLowerCase()),
+              invitedBy: read(invitedByColumn, -1),
               age: read(ageColumn, hasRoleColumn ? (hasEmailColumn ? 5 : 4) : hasEmailColumn ? 4 : 3),
               address: read(addressColumn, hasRoleColumn ? (hasEmailColumn ? 6 : 5) : hasEmailColumn ? 5 : 4),
               localArea: read(localAreaColumn, hasRoleColumn ? (hasEmailColumn ? 7 : 6) : hasEmailColumn ? 6 : 5),
@@ -942,7 +1021,7 @@ export default function Home() {
               cellGroupRole,
               ministry: read(ministryColumn, hasRoleColumn ? (hasEmailColumn ? 10 : 9) : hasEmailColumn ? 9 : 8)
             }
-          : { role: "", lastName: "", firstName: "", middleInitial: "", email: "", age: "", address: "", localArea: "", department: "", adultGroup: "", cellGroup: "", cellGroupRole: "N/A", ministry: "" };
+          : { role: "", lastName: "", firstName: "", middleInitial: "", email: "", contactNumber: "", isFirstTimer: false, invitedBy: "", age: "", address: "", localArea: "", department: "", adultGroup: "", cellGroup: "", cellGroupRole: "N/A", ministry: "" };
         const name = isPersonalInfoRow ? [person.firstName, person.middleInitial ? `${person.middleInitial.replace(/\.$/, "")}.` : "", person.lastName].filter(Boolean).join(" ") : row[0];
         return { id: `sheet-${rowNumber}-${name}`, name, ...person, service: "", status: "Not marked" as AttendanceStatus, date: "—", time: "—" };
       }));
@@ -1001,11 +1080,6 @@ export default function Home() {
     const legacyAdultGroup: AdultGroup = oldDepartment.includes("adult - mens") && !oldDepartment.includes("womens") ? "Mens" : oldDepartment.includes("adult - womens") ? "Womens" : "";
     const ministry = isUsheringRole(user.role) ? usheringMinistry : user.ministry;
     const cellGroupRole = user.cellGroupRole || (user.cellGroup ? "Cellgroup Member" : "N/A");
-    const legacyCellGroup = user.cellGroup.trim().toLowerCase();
-    const selectedLeader = cellGroupRole === "Cellgroup Member"
-      ? systemUsers.find((candidate) => candidate.cellGroupRole === "Cellgroup Leader"
-        && (candidate.name.trim().toLowerCase() === legacyCellGroup || candidate.cellGroup.trim().toLowerCase() === legacyCellGroup))
-      : undefined;
     setEditingMinistryCustom(Boolean(ministry && !ministryOptions.includes(ministry)));
     setEditingUserDraft({
       role: user.role,
@@ -1013,12 +1087,15 @@ export default function Home() {
       lastName: user.lastName,
       middleInitial: user.middleInitial,
       email: user.email,
+      contactNumber: user.contactNumber || "",
+      isFirstTimer: user.isFirstTimer,
+      invitedBy: user.invitedBy || "",
       age: user.age,
       address: user.address,
       localArea: user.localArea,
       department: normalizedDepartment,
       adultGroup: user.adultGroup || legacyAdultGroup,
-      cellGroup: cellGroupRole === "Cellgroup Member" ? selectedLeader?.name || "" : user.cellGroup,
+      cellGroup: cellGroupRole === "Cellgroup Leader" ? user.cellGroup || user.name : cellGroupRole === "Cellgroup Member" ? user.cellGroup : "",
       cellGroupRole,
       ministry
     });
@@ -1042,12 +1119,17 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft)
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; warning?: string };
       if (!response.ok) throw new Error(result.error || "User could not be updated.");
       setEditingUser(null);
       await refreshAttendeeRoster();
       await refreshManagedUsers();
-      void notifySuccess("User updated.");
+      if (result.warning) {
+        const { default: alertify } = await import("alertifyjs");
+        alertify.error(result.warning);
+      } else {
+        void notifySuccess("User updated.");
+      }
     } catch (error) {
       const { default: alertify } = await import("alertifyjs");
       alertify.error(error instanceof Error ? error.message : "User could not be updated.");
@@ -1058,6 +1140,11 @@ export default function Home() {
 
   async function deleteManagedUser() {
     if (!pendingDeleteUser) return;
+    if (accountRole === "Ushering Assistant Head") {
+      setPendingDeleteUser(null);
+      setUsersError("Ushering Assistant Head cannot delete users.");
+      return;
+    }
     if (pendingDeleteUser.role === "Superadmin") {
       setPendingDeleteUser(null);
       setUsersError("Superadmin accounts cannot be deleted.");
@@ -1188,7 +1275,7 @@ export default function Home() {
         <div className="workspace-label">Workspace</div>
         <nav className="nav-list">
           {(accountRole === "Usherette" ? ["Attendance Entry"] : ["Dashboard", "Attendance Entry", "Reports"]).map((item) => <button id={item === "Dashboard" ? "tour-nav-dashboard" : item === "Attendance Entry" ? "tour-nav-attendance-entry" : "tour-nav-reports"} className={`nav-item ${activeView === item ? "active" : ""}`} onClick={() => navigateToView(item)} key={item}><span className="nav-icon">{item === "Dashboard" ? "⌂" : item === "Attendance Entry" ? "✓" : "▥"}</span>{item === "Attendance Entry" ? "Attendance entry" : item}</button>)}
-          {(accountRole === "Superadmin" || accountRole === "Ushering Head") && <button id="tour-nav-manage-users" className={`nav-item ${activeView === "Manage Users" ? "active" : ""}`} onClick={() => navigateToView("Manage Users")}><span className="nav-icon">♙</span>Manage users</button>}
+          {(accountRole === "Superadmin" || accountRole === "Ushering Head" || accountRole === "Ushering Assistant Head") && <button id="tour-nav-manage-users" className={`nav-item ${activeView === "Manage Users" ? "active" : ""}`} onClick={() => navigateToView("Manage Users")}><span className="nav-icon">♙</span>Manage users</button>}
           {(accountRole === "Superadmin" || accountRole === "Ushering Head") && <button id="tour-nav-manage-events" className={`nav-item ${activeView === "Manage Events" ? "active" : ""}`} onClick={() => navigateToView("Manage Events")}><span className="nav-icon">▣</span>Manage events</button>}
         </nav>
         <div className="sidebar-bottom">
@@ -1215,8 +1302,8 @@ export default function Home() {
         <header className="topbar"><div className="topbar-leading"><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarCollapsed((current) => !current)} aria-label={sidebarCollapsed ? "Open navigation menu" : "Collapse navigation menu"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Open navigation menu" : "Collapse navigation menu"}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div className="mobile-brand">CLG-NCR</div></div><div className="topbar-actions"><div className="notification-control"><button type="button" className="icon-button notification-button" onClick={() => setShowNotifications((current) => !current)} aria-label="Notifications" aria-haspopup="dialog" aria-expanded={showNotifications} aria-controls="notification-panel" title="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>{showNotifications && <div className="notification-popover" id="notification-panel" role="dialog" aria-label="Notifications"><div className="notification-popover-heading"><strong>Notifications</strong><button type="button" aria-label="Close notifications" onClick={() => setShowNotifications(false)}>×</button></div><p>No new notifications yet.</p></div>}</div><button type="button" className="icon-button theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} aria-pressed={theme === "dark"}>{theme === "dark" ? <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg> : <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5 8.8 8.8 0 1 0 20.5 14.2Z"/></svg>}</button></div></header>
         <div className="page-content">
           {activeView === "Dashboard" && accountRole !== "Usherette" && <>
-            <div className="page-heading"><div><div className="eyebrow">Dashboard</div><h1>{getGreeting(clockNow)}, {accountRole === "Superadmin" ? "Superadmin" : "Ushering Head"}</h1><p>{getTodayLabel()} <span className="separator">•</span> Here is your attendance overview.</p></div><div className="heading-actions"><select className="service-filter" value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)} aria-label="Filter by event"><option value="">All events</option>{events.map((event) => <option key={event.id} value={event.name}>{event.name}</option>)}</select></div></div>
-            <div className="metric-grid"><div className="metric-card"><div className="metric-top"><span className="metric-label">Attendees today</span><span className="metric-icon blue">♙</span></div><div className="metric-value">{counts.total}</div><div className="metric-note">{counts.total ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Present today</span><span className="metric-icon green">✓</span></div><div className="metric-value">{counts.present}</div><div className="metric-note">{counts.present ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Late today</span><span className="metric-icon orange">◷</span></div><div className="metric-value">{counts.late}</div><div className="metric-note warning">{counts.late ? "Needs follow-up" : "No late records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Absent today</span><span className="metric-icon red">×</span></div><div className="metric-value">{counts.absent}</div><div className="metric-note">{counts.absent ? "Recorded today" : "No absent records"}</div></div></div>
+            <div className="page-heading"><div><div className="eyebrow">Dashboard</div><h1>{getGreeting(clockNow)}, {accountRole === "Superadmin" ? "Superadmin" : accountRole || "User"}</h1><p>{getTodayLabel()} <span className="separator">•</span> Here is your attendance overview.</p></div><div className="heading-actions"><select className="service-filter" value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)} aria-label="Filter by event"><option value="">All events</option>{events.map((event) => <option key={event.id} value={event.name}>{event.name}</option>)}</select></div></div>
+            <div className="metric-grid"><div className="metric-card"><div className="metric-top"><span className="metric-label">Attendees today</span><span className="metric-icon blue">♙</span></div><div className="metric-value">{counts.total}</div><div className="metric-note">{counts.total ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Present today</span><span className="metric-icon green">✓</span></div><div className="metric-value">{counts.present}</div><div className="metric-note">{counts.present ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Late today</span><span className="metric-icon orange">◷</span></div><div className="metric-value">{counts.late}</div><div className="metric-note warning">{counts.late ? "Needs follow-up" : "No late records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Absent today</span><span className="metric-icon red">×</span></div><div className="metric-value">{counts.absent}</div><div className="metric-note">{counts.absent ? "Recorded today" : "No absent records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">First timers today</span><span className="metric-icon blue">✦</span></div><div className="metric-value">{firstTimersToday.length}</div><div className="metric-note">{firstTimersToday.length ? "First-time attendees" : "No first timers recorded yet"}</div></div></div>
             <div className="section-row"><div><h2>Attendance overview</h2><p className="section-description">Monitor attendance activity for today.</p></div><div className="date-pill">▣ &nbsp; Today <span>⌄</span></div></div>
             <div className="overview-grid"><RecentEventAttendance eventFilter={serviceFilter} refreshVersion={attendanceRefreshVersion} /><div className="breakdown-card"><div className="card-heading"><div><h3>Today&apos;s breakdown</h3><p>Attendance status</p></div><span className="card-menu">•••</span></div><div className="donut-wrap"><div className="donut" style={{ background: counts.total ? `conic-gradient(#4f9b76 0 ${counts.present / counts.total * 100}%, #d99749 ${counts.present / counts.total * 100}% ${(counts.present + counts.late) / counts.total * 100}%, #d95b62 ${(counts.present + counts.late) / counts.total * 100}% 100%)` : "conic-gradient(#edf0f4 0 100%)" }}><div><strong>{counts.total ? `${Math.round((counts.present / counts.total) * 100)}%` : "—"}</strong><span>{counts.total ? "present" : "no records"}</span></div></div><div className="legend"><div><i className="dot present"></i><span>Present</span><strong>{counts.present}</strong></div><div><i className="dot late"></i><span>Late</span><strong>{counts.late}</strong></div><div><i className="dot absent"></i><span>Absent</span><strong>{counts.absent}</strong></div></div></div></div></div>
             <div className="table-section" id="attendee-monitoring"><div className="section-row table-heading"><div><h2>Attendee monitoring</h2><p className="section-description">Read-only attendance overview by event.</p></div></div><div className="filters"><div className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by attendee name..." /></div><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as AttendanceStatus | "All statuses")} aria-label="Filter by status">{statusOptions.map((option) => <option key={option}>{option}</option>)}</select></div><div className="table-wrap"><table><thead><tr><th>Attendee</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Status</th><th>Time in</th></tr></thead><tbody>{filteredAttendees.map((person) => <tr key={person.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(person.name)}</div><div><strong>{person.name}</strong><span>{person.cellGroupRole === "N/A" ? "Not in a cellgroup" : `${person.cellGroupRole || "Cellgroup Member"} · ${person.cellGroup || "No group name"}`}</span></div></div></td><td>{person.department || "—"}</td><td>{person.localArea || "—"}</td><td>{person.cellGroupRole === "N/A" ? "N/A" : person.cellGroup || "—"}</td><td><span className={`status ${person.status.toLowerCase().replace(" ", "-")}`}><i></i>{person.status}</span></td><td className="time-cell">{person.time}</td></tr>)}</tbody></table>{filteredAttendees.length === 0 && <div className="empty-state">No attendees match your search.</div>}</div></div>
@@ -1228,11 +1315,11 @@ export default function Home() {
           </>}
 
           {activeView === "Reports" && accountRole !== "Usherette" && <>
-            <div className="page-heading"><div><div className="eyebrow">Reports</div><h1>Attendance reports</h1><p>Filter attendance entries, preview a report, and print or export it.</p></div></div>
-            <section className="module-page-card reports-page-card"><div className="report-filters"><label>Date from<input type="date" value={reportDateFrom} onChange={(event) => setReportDateFrom(event.target.value)} /></label><label>Date to<input type="date" value={reportDateTo} onChange={(event) => setReportDateTo(event.target.value)} /></label><label>Event<select value={reportService} onChange={(event) => setReportService(event.target.value)}><option value="">All events</option>{reportEventOptions.map((name) => <option key={name} value={name}>{name}</option>)}</select></label><label>Search attendee<input value={reportSearch} onChange={(event) => setReportSearch(event.target.value)} placeholder="Search name..." /></label><label>Status<select value={reportStatus} onChange={(event) => setReportStatus(event.target.value as ReportStatusFilter)}>{reportStatusOptions.map((option) => <option key={option}>{option}</option>)}</select></label></div><div className="report-results"><div className="report-results-heading"><strong>Results</strong><span>{reportsLoadState === "loading" ? "Loading…" : `${reportRows.length} record${reportRows.length === 1 ? "" : "s"}`}</span></div><div className="report-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Name</th><th>Time In</th><th>Status</th></tr></thead><tbody>{reportRows.map((record) => <tr key={record.id}><td>{record.date}</td><td>{record.service}</td><td>{record.name}</td><td>{record.time}</td><td><span className={`status ${record.status.toLowerCase().replace(" ", "-")}`}><i></i>{record.status}</span></td></tr>)}</tbody></table>{reportsLoadState === "loading" && <div className="entry-empty">Loading attendance reports…</div>}{reportsLoadState === "unavailable" && <div className="entry-empty">Could not load attendance reports. Check the Google Sheets connection.</div>}{reportsLoadState === "loaded" && reportRows.length === 0 && <div className="entry-empty">No attendance records match the selected filters.</div>}</div></div><div className="report-summary"><div><span>Attendance entries</span><strong>{reportRows.length}</strong></div><div><span>Present</span><strong>{reportRows.filter((row) => row.status === "Present").length}</strong></div><div><span>Late</span><strong>{reportRows.filter((row) => row.status === "Late").length}</strong></div><div><span>Absent</span><strong>{reportRows.filter((row) => row.status === "Absent").length}</strong></div></div><div className="module-actions"><button type="button" className="button secondary" onClick={() => exportCsv()} disabled={reportsLoadState !== "loaded" || reportRows.length === 0}>Export CSV</button><button type="button" className="button primary" onClick={generateReportPreview} disabled={reportsLoadState !== "loaded"}>Generate report</button></div></section>
+            <div className="page-heading"><div><div className="eyebrow">Reports</div><h1>Attendance reports</h1><p>{accountRole === "Ushering Assistant Head" ? "Filter and review attendance entries." : "Filter attendance entries, preview a report, and print or export it."}</p></div></div>
+            <section className="module-page-card reports-page-card"><div className="report-filters"><label>Date from<input type="date" value={reportDateFrom} onChange={(event) => setReportDateFrom(event.target.value)} /></label><label>Date to<input type="date" value={reportDateTo} onChange={(event) => setReportDateTo(event.target.value)} /></label><label>Event<select value={reportService} onChange={(event) => setReportService(event.target.value)}><option value="">All events</option>{reportEventOptions.map((name) => <option key={name} value={name}>{name}</option>)}</select></label><label>Search attendee<input value={reportSearch} onChange={(event) => setReportSearch(event.target.value)} placeholder="Search name..." /></label><label>Status<select value={reportStatus} onChange={(event) => setReportStatus(event.target.value as ReportStatusFilter)}>{reportStatusOptions.map((option) => <option key={option}>{option}</option>)}</select></label><label>Attendee type<select value={reportFirstTimer} onChange={(event) => setReportFirstTimer(event.target.value)}><option value="all">All attendees</option><option value="first">First timers</option><option value="returning">Not first timers</option></select></label><label>Invited by<select value={reportInvitedBy} onChange={(event) => setReportInvitedBy(event.target.value)}><option value="">All inviters</option>{reportInviterOptions.map((name) => <option key={name} value={name}>{name}</option>)}</select></label></div><div className="report-results"><div className="report-results-heading"><strong>Results</strong><span>{reportsLoadState === "loading" ? "Loading…" : `${reportRows.length} record${reportRows.length === 1 ? "" : "s"}`}</span></div><div className="report-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Name</th><th>Time In</th><th>Status</th><th>First Timer</th><th>Invited By</th></tr></thead><tbody>{reportRows.map((record) => <tr key={record.id}><td>{record.date}</td><td>{record.service}</td><td>{record.name}</td><td>{record.time}</td><td><span className={`status ${record.status.toLowerCase().replace(" ", "-")}`}><i></i>{record.status}</span></td><td>{record.isFirstTimer ? "Yes" : "No"}</td><td>{record.invitedBy || "—"}</td></tr>)}</tbody></table>{reportsLoadState === "loading" && <div className="entry-empty">Loading attendance reports…</div>}{reportsLoadState === "unavailable" && <div className="entry-empty">Could not load attendance reports. Check the Google Sheets connection.</div>}{reportsLoadState === "loaded" && reportRows.length === 0 && <div className="entry-empty">No attendance records match the selected filters.</div>}</div></div><div className="report-summary"><div><span>Attendance entries</span><strong>{reportRows.length}</strong></div><div><span>First timers</span><strong>{reportRows.filter((row) => row.isFirstTimer).length}</strong></div><div><span>Present</span><strong>{reportRows.filter((row) => row.status === "Present").length}</strong></div><div><span>Late</span><strong>{reportRows.filter((row) => row.status === "Late").length}</strong></div><div><span>Absent</span><strong>{reportRows.filter((row) => row.status === "Absent").length}</strong></div></div>{accountRole !== "Ushering Assistant Head" && <div className="module-actions"><button type="button" className="button secondary" onClick={() => exportCsv()} disabled={reportsLoadState !== "loaded" || reportRows.length === 0}>Export CSV</button><button type="button" className="button primary" onClick={generateReportPreview} disabled={reportsLoadState !== "loaded"}>Generate report</button></div>}</section>
           </>}
 
-          {activeView === "Manage Users" && (accountRole === "Superadmin" || accountRole === "Ushering Head") && <>
+          {activeView === "Manage Users" && (accountRole === "Superadmin" || accountRole === "Ushering Head" || accountRole === "Ushering Assistant Head") && <>
             <div className="page-heading"><div><div className="eyebrow">User management</div><h1>Manage users</h1><p>View and manage system users and church members.</p></div><div className="heading-actions"><button type="button" className="button primary" onClick={() => { setNewPersonalInformation(emptyPersonalInformation); setNewMinistryCustom(false); setUsersError(""); setShowAddUser(true); }}>Create user</button></div></div>
             <section className="module-page-card users-page-card">
               {usersLoadState === "unavailable" ? <div className="login-error" role="alert">{usersError || "Users could not be loaded. Check the Google Sheets connection."}</div> : usersError && <div className="login-error" role="alert">{usersError}</div>}
@@ -1246,11 +1333,11 @@ export default function Home() {
               {usersLoadState === "loaded" && systemUsers.length === 0 && <div className="empty-list-alert" role="status">No users found.</div>}
               {usersLoadState === "loaded" && systemUsers.length > 0 && <>
                 <div className="users-toolbar"><strong>{systemUsers.length} user{systemUsers.length === 1 ? "" : "s"}</strong><span className="protected-account-note">Superadmin accounts are protected from changes and deletion.</span><button type="button" className="text-button" onClick={() => void refreshManagedUsers()}>Refresh list</button></div>
-              <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong></div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{user.cellGroupRole === "N/A" ? "N/A" : user.cellGroup || "—"}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button><button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button></div>}</td></tr>)}</tbody></table></div><div className="users-pagination"><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, systemUsers.length)} of {systemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div>
+              <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong></div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination"><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, systemUsers.length)} of {systemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div>
               </>}
               {pendingDeleteUser && <div className="inline-confirm-row"><span>Delete {pendingDeleteUser.name || pendingDeleteUser.email}? Attendance history will be kept.</span><button type="button" className="button secondary" disabled={savingUser} onClick={() => setPendingDeleteUser(null)}>Cancel</button><button type="button" className="button primary" disabled={savingUser} onClick={deleteManagedUser}>{savingUser ? "Deleting…" : "Confirm delete"}</button></div>}
-              {editingUser && <section className="inline-editor-panel"><div className="module-card-heading"><h2>Edit user</h2><p>Update {editingUser.name || editingUser.email || "this user"}.</p></div><form onSubmit={updateManagedUser}><UserInformationFields value={editingUserDraft} onChange={setEditingUserDraft} roleOptions={editingUser.hasAccount ? ["Ushering Head", "Usherette"] : [editingUser.role]} roleDisabled={!editingUser.hasAccount} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={editingMinistryCustom} onCustomMinistryChange={setEditingMinistryCustom} /><div className="module-actions"><button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Save changes"}</button></div></form></section>}
-              {showAddUser && <div className="modal-backdrop add-user-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAddUserModal(); }}><section className="modal add-user-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><div className="modal-header"><div><div className="eyebrow">User management</div><h2 id="create-user-title">Create user</h2><p>All users are church members; system roles also receive sign-in access.</p></div><button type="button" className="close-button" aria-label="Close create user" onClick={closeAddUserModal}>×</button></div><form className="add-user-form" onSubmit={addSystemUser}><UserInformationFields value={newPersonalInformation} onChange={setNewPersonalInformation} roleOptions={accountRole === "Superadmin" ? importableAccountRoleOptions : ["Church Member", "Usherette"]} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={newMinistryCustom} onCustomMinistryChange={setNewMinistryCustom} /><p className="user-role-help">{newPersonalInformation.role === "Church Member" ? "Church members are roster records and do not receive sign-in access." : "A sign-in activation link will be sent to this account email."}</p><div className="module-actions"><button type="button" className="button secondary" onClick={closeAddUserModal} disabled={savingUser}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Create user"}</button></div></form></section></div>}
+              {editingUser && <section className="inline-editor-panel"><div className="module-card-heading"><h2>Edit user</h2><p>Update {editingUser.name || editingUser.email || "this user"}.</p></div><form onSubmit={updateManagedUser}><UserInformationFields value={editingUserDraft} onChange={setEditingUserDraft} roleOptions={accountRole === "Ushering Assistant Head" ? [editingUser.role] : getAssignableAccountRoles(accountRole)} roleDisabled={accountRole === "Ushering Assistant Head"} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name, cellGroup }) => ({ id, name, cellGroup }))} inviterOptions={systemUsers.filter((user) => user.id !== editingUser.id && user.name.trim()).map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={editingMinistryCustom} onCustomMinistryChange={setEditingMinistryCustom} /><div className="module-actions"><button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Save changes"}</button></div></form></section>}
+              {showAddUser && <div className="modal-backdrop add-user-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAddUserModal(); }}><section className="modal add-user-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><div className="modal-header"><div><div className="eyebrow">User management</div><h2 id="create-user-title">Create user</h2><p>All users are church members; system roles also receive sign-in access.</p></div><button type="button" className="close-button" aria-label="Close create user" onClick={closeAddUserModal}>×</button></div><form className="add-user-form" onSubmit={addSystemUser}><UserInformationFields value={newPersonalInformation} onChange={setNewPersonalInformation} roleOptions={getAssignableAccountRoles(accountRole)} roleDisabled={accountRole === "Ushering Assistant Head"} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name, cellGroup }) => ({ id, name, cellGroup }))} inviterOptions={systemUsers.filter((user) => user.name.trim()).map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={newMinistryCustom} onCustomMinistryChange={setNewMinistryCustom} /><p className="user-role-help">{newPersonalInformation.role === "Church Member" ? "Church members are roster records and do not receive sign-in access." : "A sign-in activation link will be sent to this account email."}</p><div className="module-actions"><button type="button" className="button secondary" onClick={closeAddUserModal} disabled={savingUser}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Create user"}</button></div></form></section></div>}
             </section>
           </>}
 
@@ -1280,12 +1367,12 @@ export default function Home() {
             </div>
           </>}
         </div>
-        <footer className="app-footer">© Renz Emmanuel Castro</footer>
+        <footer className="app-footer">© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro</footer>
       </section>
 
-      {generatedReport && <div className="modal-backdrop report-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setGeneratedReport(null); }}><section id="generated-attendance-report" className="modal report-preview-modal" role="dialog" aria-modal="true" aria-labelledby="generated-report-title"><div className="modal-header"><div><div className="eyebrow">CLG-NCR attendance report</div><h2 id="generated-report-title">Report preview</h2><p>Generated {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(generatedReport.generatedAt))}</p></div><button type="button" className="close-button report-preview-close" aria-label="Close report preview" onClick={() => setGeneratedReport(null)}>×</button></div><div className="generated-report-filters"><div><span>Date range</span><strong>{generatedReport.dateFrom || generatedReport.dateTo ? `${generatedReport.dateFrom || "Any date"} – ${generatedReport.dateTo || "Any date"}` : "All dates"}</strong></div><div><span>Event</span><strong>{generatedReport.service || "All events"}</strong></div><div><span>Attendee</span><strong>{generatedReport.attendee || "All attendees"}</strong></div><div><span>Status</span><strong>{generatedReport.status}</strong></div></div><div className="report-summary generated-report-summary"><div><span>Attendance entries</span><strong>{generatedReport.rows.length}</strong></div><div><span>Present</span><strong>{generatedReport.rows.filter((row) => row.status === "Present").length}</strong></div><div><span>Late</span><strong>{generatedReport.rows.filter((row) => row.status === "Late").length}</strong></div><div><span>Absent</span><strong>{generatedReport.rows.filter((row) => row.status === "Absent").length}</strong></div></div><div className="generated-report-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Attendee</th><th>Time In</th><th>Status</th></tr></thead><tbody>{generatedReport.rows.map((record) => <tr key={record.id}><td>{record.date}</td><td>{record.service}</td><td>{record.name}</td><td>{record.time}</td><td>{record.status}</td></tr>)}</tbody></table>{generatedReport.rows.length === 0 && <div className="entry-empty">No attendance records match these report filters.</div>}</div><div className="modal-actions generated-report-actions"><button type="button" className="button secondary" onClick={() => setGeneratedReport(null)}>Close preview</button><button type="button" className="button secondary" onClick={() => exportCsv(generatedReport.rows)}>Export CSV</button><button type="button" className="button primary" onClick={() => window.print()}>Print / Save as PDF</button></div></section></div>}
-      {showProfile && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProfile(false); }}><div className="modal module-modal profile-modal"><div className="modal-header"><div><div className="eyebrow">My profile</div><h2>{accountRole || "Account"} profile</h2><p>Account information for the current user.</p></div><button className="close-button" onClick={() => setShowProfile(false)}>×</button></div><div className="profile-hero"><div className="profile-avatar">{initials(accountRole || "Account")}</div><div><strong>{accountEmail}</strong><span>{accountRole}</span></div></div><div className="profile-details"><div><span>Account status</span><strong>Active</strong></div><div><span>Access level</span><strong>{accountRole === "Superadmin" ? "Full system access" : accountRole === "Ushering Head" ? "User, event, report, and attendance access" : "Attendance entry"}</strong></div><div><span>System</span><strong>CLG-NCR Attendance Monitoring</strong></div></div><div className="modal-actions"><button className="button primary" onClick={() => setShowProfile(false)}>Done</button></div></div></div>}
-      {showSettings && accountRole === "Superadmin" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSettings(false); }}><div className="modal settings-modal"><div className="modal-header"><div><div className="eyebrow">System settings</div><h2>Google Sheets connection</h2><p>Configure where CLG-NCR attendance data will be stored.</p></div><button className="close-button" onClick={() => setShowSettings(false)}>×</button></div><form onSubmit={saveSettings}><div className="settings-status"><span className="status-indicator"></span><div><strong>Server credentials required</strong><span>Keep the service-account email and private key in <code>.env.local</code>.</span></div></div><label>Google spreadsheet ID<input value={settings.spreadsheetId} onChange={(event) => setSettings((current) => ({ ...current, spreadsheetId: event.target.value }))} placeholder="Paste the ID from the Sheet URL" /></label><label>Attendance sheet tab<input value={settings.attendanceSheet} onChange={(event) => setSettings((current) => ({ ...current, attendanceSheet: event.target.value }))} placeholder="Attendance logs" /></label><div className="settings-help">Use the tabs <strong>User Information</strong> and <strong>Attendance logs</strong>. The User Information columns are Role, Last Name, First Name, Middle Initial, Email, Age, Address, Local Area, Department, Cell Group, Ministry, Cell Group Role, and Adult Group. Roles control account access; church members do not have attendance-system access. Share the Google Sheet with your service-account email as <strong>Editor</strong>. The private key must never be entered in this form.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={testGoogleSheetsConnection}>Test connection</button><button type="button" className="button secondary" onClick={() => setShowSettings(false)}>Cancel</button><button type="submit" className="button primary">Save settings</button></div></form></div></div>}
+      {generatedReport && accountRole !== "Ushering Assistant Head" && <div className="modal-backdrop report-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setGeneratedReport(null); }}><section id="generated-attendance-report" className="modal report-preview-modal" role="dialog" aria-modal="true" aria-labelledby="generated-report-title"><div className="modal-header"><div><div className="eyebrow">CLG-NCR attendance report</div><h2 id="generated-report-title">Report preview</h2><p>Generated {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(generatedReport.generatedAt))}</p></div><button type="button" className="close-button report-preview-close" aria-label="Close report preview" onClick={() => setGeneratedReport(null)}>×</button></div><div className="generated-report-filters"><div><span>Date range</span><strong>{generatedReport.dateFrom || generatedReport.dateTo ? `${generatedReport.dateFrom || "Any date"} – ${generatedReport.dateTo || "Any date"}` : "All dates"}</strong></div><div><span>Event</span><strong>{generatedReport.service || "All events"}</strong></div><div><span>Attendee</span><strong>{generatedReport.attendee || "All attendees"}</strong></div><div><span>Status</span><strong>{generatedReport.status}</strong></div><div><span>Attendee type</span><strong>{generatedReport.firstTimer === "all" ? "All attendees" : generatedReport.firstTimer === "first" ? "First timers" : "Not first timers"}</strong></div><div><span>Invited by</span><strong>{generatedReport.invitedBy || "All inviters"}</strong></div></div><div className="report-summary generated-report-summary"><div><span>Attendance entries</span><strong>{generatedReport.rows.length}</strong></div><div><span>First timers</span><strong>{generatedReport.rows.filter((row) => row.isFirstTimer).length}</strong></div><div><span>Present</span><strong>{generatedReport.rows.filter((row) => row.status === "Present").length}</strong></div><div><span>Late</span><strong>{generatedReport.rows.filter((row) => row.status === "Late").length}</strong></div><div><span>Absent</span><strong>{generatedReport.rows.filter((row) => row.status === "Absent").length}</strong></div></div><div className="generated-report-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Attendee</th><th>Time In</th><th>Status</th><th>First Timer</th><th>Invited By</th></tr></thead><tbody>{generatedReport.rows.map((record) => <tr key={record.id}><td>{record.date}</td><td>{record.service}</td><td>{record.name}</td><td>{record.time}</td><td>{record.status}</td><td>{record.isFirstTimer ? "Yes" : "No"}</td><td>{record.invitedBy || "—"}</td></tr>)}</tbody></table>{generatedReport.rows.length === 0 && <div className="entry-empty">No attendance records match these report filters.</div>}</div><div className="modal-actions generated-report-actions"><button type="button" className="button secondary" onClick={() => setGeneratedReport(null)}>Close preview</button><button type="button" className="button secondary" onClick={() => exportCsv(generatedReport.rows)}>Export CSV</button><button type="button" className="button primary" onClick={() => window.print()}>Print / Save as PDF</button></div></section></div>}
+      {showProfile && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProfile(false); }}><div className="modal module-modal profile-modal"><div className="modal-header"><div><div className="eyebrow">My profile</div><h2>{accountRole || "Account"} profile</h2><p>Account information for the current user.</p></div><button className="close-button" onClick={() => setShowProfile(false)}>×</button></div><div className="profile-hero"><div className="profile-avatar">{initials(accountRole || "Account")}</div><div><strong>{accountEmail}</strong><span>{accountRole}</span></div></div><div className="profile-details"><div><span>Account status</span><strong>Active</strong></div><div><span>Access level</span><strong>{accountRole === "Superadmin" ? "Full system access" : accountRole === "Ushering Head" ? "User, event, report, and attendance access" : accountRole === "Ushering Assistant Head" ? "Dashboard, attendance entry, user add/edit without delete, and report viewing without generation" : "Attendance entry"}</strong></div><div><span>System</span><strong>CLG-NCR Attendance Monitoring</strong></div></div><div className="modal-actions"><button className="button primary" onClick={() => setShowProfile(false)}>Done</button></div></div></div>}
+      {showSettings && accountRole === "Superadmin" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSettings(false); }}><div className="modal settings-modal"><div className="modal-header"><div><div className="eyebrow">System settings</div><h2>Google Sheets connection</h2><p>Configure where CLG-NCR attendance data will be stored.</p></div><button className="close-button" onClick={() => setShowSettings(false)}>×</button></div><form onSubmit={saveSettings}><div className="settings-status"><span className="status-indicator"></span><div><strong>Server credentials required</strong><span>Keep the service-account email and private key in <code>.env.local</code>.</span></div></div><label>Google spreadsheet ID<input value={settings.spreadsheetId} onChange={(event) => setSettings((current) => ({ ...current, spreadsheetId: event.target.value }))} placeholder="Paste the ID from the Sheet URL" /></label><label>Attendance sheet tab<input value={settings.attendanceSheet} onChange={(event) => setSettings((current) => ({ ...current, attendanceSheet: event.target.value }))} placeholder="Attendance logs" /></label><div className="settings-help">Use the tabs <strong>User Information</strong> and <strong>Attendance logs</strong>. The User Information columns are Role, Last Name, First Name, Middle Initial, Email, Age, Address, Local Area, Department, Cell Leader Name, Ministry, Cell Group Role, Adult Group, Contact Number, First Timer Attendee, Invited By. Cell Leader Name is generated for Cellgroup Leaders; Cellgroup Members select a saved leader or leave it blank until the leader is registered. Contact Number is optional; Invited By is required for first timers. Roles control account access; church members do not have attendance-system access. Share the Google Sheet with your service-account email as <strong>Editor</strong>. The private key must never be entered in this form.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={testGoogleSheetsConnection}>Test connection</button><button type="button" className="button secondary" onClick={() => setShowSettings(false)}>Cancel</button><button type="submit" className="button primary">Save settings</button></div></form></div></div>}
       {showSignOutConfirm && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSignOutConfirm(false); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="sign-out-title"><div className="modal-header"><div><div className="eyebrow">Account</div><h2 id="sign-out-title">Sign out?</h2><p>Are you sure you want to sign out?</p></div><button className="close-button" aria-label="Close sign out confirmation" onClick={() => setShowSignOutConfirm(false)}>×</button></div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowSignOutConfirm(false)}>Cancel</button><button type="button" className="button primary" onClick={confirmSignOut}>Sign out</button></div></section></div>}
     </main>
   );

@@ -30,7 +30,7 @@ export async function middleware(request: NextRequest) {
     if (pathname === "/api/google-sheets/test" && role !== "Superadmin") {
       return NextResponse.json({ ok: false, error: "Only Superadmin can manage the Google Sheets connection." }, { status: 403 });
     }
-    if (pathname === "/api/google-sheets/attendance" && !["Superadmin", "Ushering Head", "Usherette"].includes(role)) {
+    if (pathname === "/api/google-sheets/attendance" && !["Superadmin", "Ushering Head", "Ushering Assistant Head", "Usherette"].includes(role)) {
       return NextResponse.json({ ok: false, error: "Your account cannot record attendance." }, { status: 403 });
     }
     if (pathname === "/api/google-sheets/attendees" && request.method === "POST") {

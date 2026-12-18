@@ -31,19 +31,22 @@ type ActionPurpose = "activate" | "reset";
 const globalDatabase = globalThis as typeof globalThis & {
   __clgAuthConnection?: DatabaseConnection;
   __clgAuthSchemaReady?: Promise<void>;
+  __clgAssistantHeadRoleMigration?: Promise<void>;
 };
 
-const schemaStatements = [
-  `CREATE TABLE IF NOT EXISTS auth_users (
+const createAuthUsersTableStatement = `CREATE TABLE IF NOT EXISTS auth_users (
     email TEXT PRIMARY KEY COLLATE NOCASE,
     full_name TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('Superadmin', 'Ushering Head', 'Usherette', 'Church Member')),
+    role TEXT NOT NULL CHECK (role IN ('Superadmin', 'Ushering Head', 'Ushering Assistant Head', 'Usherette', 'Church Member')),
     status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive', 'No access')),
     password_hash TEXT,
     email_verified INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
-  )`,
+  )`;
+
+const schemaStatements = [
+  createAuthUsersTableStatement,
   `CREATE TABLE IF NOT EXISTS auth_action_tokens (
     token_hash TEXT PRIMARY KEY,
     email TEXT NOT NULL COLLATE NOCASE,
@@ -92,7 +95,37 @@ async function ensureSchema(connection = getConnection()) {
       else await connection.client.batch(schemaStatements.map((sql) => ({ sql })), "write");
     })();
   }
-  await globalDatabase.__clgAuthSchemaReady;
+  try {
+    await globalDatabase.__clgAuthSchemaReady;
+  } catch (error) {
+    globalDatabase.__clgAuthSchemaReady = undefined;
+    throw error;
+  }
+
+  if (!globalDatabase.__clgAssistantHeadRoleMigration) {
+    globalDatabase.__clgAssistantHeadRoleMigration = (async () => {
+      await withWriteTransaction(connection, async (transaction) => {
+        const authUsersTable = await selectOne(connection, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_users'", [], transaction);
+        const currentSql = typeof authUsersTable?.sql === "string" ? authUsersTable.sql : "";
+        if (!currentSql || currentSql.includes("'Ushering Assistant Head'")) return;
+
+        await execute(connection, "ALTER TABLE auth_users RENAME TO auth_users_before_assistant_head", [], transaction);
+        await execute(connection, createAuthUsersTableStatement, [], transaction);
+        await execute(connection, `
+          INSERT INTO auth_users(email, full_name, role, status, password_hash, email_verified, created_at, updated_at)
+          SELECT email, full_name, role, status, password_hash, email_verified, created_at, updated_at
+          FROM auth_users_before_assistant_head
+        `, [], transaction);
+        await execute(connection, "DROP TABLE auth_users_before_assistant_head", [], transaction);
+      });
+    })();
+  }
+  try {
+    await globalDatabase.__clgAssistantHeadRoleMigration;
+  } catch (error) {
+    globalDatabase.__clgAssistantHeadRoleMigration = undefined;
+    throw error;
+  }
 }
 
 async function execute(connection: DatabaseConnection, sql: string, values: SqlValue[] = [], transaction?: Transaction) {
