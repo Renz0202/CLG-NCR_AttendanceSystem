@@ -745,8 +745,8 @@ export default function Home() {
     const leaders = [...new Set(systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map((user) => user.name))];
     const guide = [
       ["CLG-NCR User Information CSV Guide"],
-      ["Required: First Name, Last Name, and Local Area."],
-      ["Optional: Middle Initial, Contact Number, Age, Address, Department, Adult Group, Cell Group Role, Ministry, and First Timer Attendee."],
+      ["Required: First Name and Last Name."],
+      ["Optional: Middle Initial, Contact Number, Age, Address, Local Area, Department, Adult Group, Cell Group Role, Ministry, and First Timer Attendee."],
       ["If First Timer Attendee is Yes, enter the inviter in Invited By."],
       ["Email is optional for Church Members; Usherette, Ushering Assistant Head, and Ushering Head need an email for login."],
       ["Cell Leader Name is automatic for Cellgroup Leaders. For Cellgroup Members, select or enter their leader name. Leave blank if that leader is not registered yet; use N/A only if there is no group."],
@@ -860,7 +860,6 @@ export default function Home() {
         if (contactNumber.length > 32) errors.push("Contact Number can be up to 32 characters.");
         if (rawFirstTimer && !["yes", "no", "true", "false", "1", "0", "y", "n"].includes(rawFirstTimer.toLowerCase())) errors.push("First Timer Attendee must be Yes or No.");
         if (isFirstTimer && !invitedBy) errors.push("Invited By is required for first-time attendees.");
-        if (!localArea) errors.push("Local area is required.");
         if (rawDepartment && !department) errors.push("Department must match one of the template options when provided.");
         if (rawAdultGroup && !adultGroup) errors.push("Adult Group must be Mens or Womens when provided.");
         if (adultGroup && department !== "Adult") errors.push("Adult Group can only be set when Department is Adult.");

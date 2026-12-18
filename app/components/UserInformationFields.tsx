@@ -115,8 +115,8 @@ export default function UserInformationFields({
       <label className="personal-info-wide">Address {optional}
         <input value={value.address} onChange={(event) => setField("address", event.target.value)} autoComplete="street-address" />
       </label>
-      <label>Local area <span className="required-label">(required)</span>
-        <input required value={value.localArea} onChange={(event) => setField("localArea", event.target.value)} />
+      <label>Local area {optional}
+        <input value={value.localArea} onChange={(event) => setField("localArea", event.target.value)} />
       </label>
       <label>Department {optional}
         <select value={value.department} onChange={(event) => {

@@ -197,8 +197,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Ushering Assistant Head can add Church Member records only. System roles are assigned by Superadmin or Ushering Head." }, { status: 403 });
     }
     const numericAge = Number(age);
-    if (!localArea || (age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) || (department && !validDepartments.includes(department)) || (adultGroup && (department !== "Adult" || !validAdultGroups.includes(adultGroup))) || !["Cellgroup Leader", "Cellgroup Member", "N/A"].includes(cellGroupRole)) {
-      return NextResponse.json({ ok: false, error: "Enter a local area. Check optional age, department, adult group, and cell group role values." }, { status: 400 });
+    if ((age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) || (department && !validDepartments.includes(department)) || (adultGroup && (department !== "Adult" || !validAdultGroups.includes(adultGroup))) || !["Cellgroup Leader", "Cellgroup Member", "N/A"].includes(cellGroupRole)) {
+      return NextResponse.json({ ok: false, error: "Check optional age, department, adult group, and cell group role values." }, { status: 400 });
     }
     if (contactNumber.length > 32) return NextResponse.json({ ok: false, error: "Contact numbers can be up to 32 characters." }, { status: 400 });
     if (isFirstTimer && !invitedBy) return NextResponse.json({ ok: false, error: "Enter who invited this first-time attendee." }, { status: 400 });

@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     if (cellGroupRole === "Cellgroup Member" && cellGroup.toLowerCase() === "n/a") cellGroupRole = "N/A";
     if (cellGroupRole === "Cellgroup Leader") cellGroup = [firstName, middleInitial.replace(/\.$/, ""), lastName].filter(Boolean).join(" ");
     if (cellGroupRole === "N/A") cellGroup = "";
-    if (!firstName || !lastName || !localArea) return NextResponse.json({ ok: false, error: "First name, last name, and local area are required." }, { status: 400 });
+    if (!firstName || !lastName) return NextResponse.json({ ok: false, error: "First name and last name are required." }, { status: 400 });
     if (!["Cellgroup Leader", "Cellgroup Member", "N/A"].includes(cellGroupRole)) return NextResponse.json({ ok: false, error: "Choose a valid cell group role." }, { status: 400 });
     const roles = ["Ushering Head", "Usherette", "Church Member"];
     if (!roles.includes(role)) return NextResponse.json({ ok: false, error: "Choose a valid user role." }, { status: 400 });
