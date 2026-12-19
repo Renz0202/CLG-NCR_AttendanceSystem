@@ -1,5 +1,5 @@
 import Image from "next/image";
-import clgLogo from "../../asset/img/CLG LOGO NCR.jpg";
+import clgLogo from "../../asset/img/CLG LOGO NCR copy.png";
 
 // Shared source of truth for branding used on authentication pages.
 export default function AuthBranding() {

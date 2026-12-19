@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import clgLogo from "../asset/img/CLG LOGO NCR.jpg";
+import clgLogo from "../asset/img/CLG LOGO NCR copy.png";
 import RecentEventAttendance from "./components/RecentEventAttendance";
 import InstallAppButton from "./components/InstallAppButton";
 import UserInformationFields, {
