@@ -1,6 +1,6 @@
 # CLG-NCR Attendance Monitoring — Project Updates
 
-Last updated: December 18, 2026
+Last updated: December 24, 2026
 
 This document gathers the requested module changes, product decisions, and current system behavior in one place.
 
@@ -9,6 +9,7 @@ This document gathers the requested module changes, product decisions, and curre
 - Overview and monitoring only; attendance and event records are not created, edited, or deleted from this module.
 - Shows attendance counts, recent activity, and read-only attendee monitoring, with an event filter.
 - Uses five equal-size metric cards, including **First Timers Today**. The count follows the selected event filter and the dashboard does not show inviter details.
+- Shows a separate roster breakdown for Church Member, Usherette, Ushering Assistant Head, and Ushering Head. It counts only records present in the Google Sheet; matching auth records supply the current role when available. Superadmin is excluded from this dashboard summary.
 - The greeting, date, and clock use the current device time. The greeting changes between morning, afternoon, and evening.
 - The weekly attendance chart was removed because attendance is recorded for Sunday services and scheduled activities, not every week day.
 - Empty datasets show a clear empty state instead of sample attendance or fabricated user records.
@@ -65,7 +66,8 @@ This document gathers the requested module changes, product decisions, and curre
 - A burger control collapses or opens the sidebar on desktop and opens the navigation drawer on smaller screens. The profile/account control is placed after the module links in the sidebar.
 - The account dropdown contains My Profile, User Guide, Install App, Superadmin-only System Settings, and Sign Out. User Guide launches the guided in-app tour; Install App provides browser/device installation instructions.
 - The notification bell is clickable and opens a notification panel; its current empty state says there are no new notifications.
-- The theme control switches between light and dark mode. Dark mode uses a white sidebar for contrast. Password inputs include a visibility toggle.
+- The theme control switches between light and dark mode across all modules, forms, tables, cards, and dialogs. Light mode uses a white sidebar and dark mode uses a charcoal sidebar, following the supplied UI references. Password inputs include a visibility toggle.
+- Sidebar profile text is constrained to the available width so long account emails wrap instead of being clipped.
 - The last module visited is saved per signed-in account in local storage and restored after reload, when the account has access to that module.
 - App startup checks the sign-in session with a timeout and retries once after a network failure, then exits the loading screen and returns to sign-in if the session still cannot be loaded.
 - Visible interface copy and template headings use Title Case styling; user-entered names and email addresses retain their original casing.
@@ -93,9 +95,9 @@ This document gathers the requested module changes, product decisions, and curre
 
 - The pre-existing Divine Service has no assumed start time. Set its actual start time in Manage Events before relying on Late detection.
 - Existing extra activities created before activity dates were added have no scheduled date. Edit each one in Manage Events and assign its date before recording attendance for it.
-- The current local preview is at `http://localhost:3000`. The latest `npm run build` passed after the Cell Leader Name form and Excel/CSV template corrections. `git diff --check` also passed.
+- The current local preview is at `http://localhost:3000`. The latest `npm run build` passed after the role summary, app-wide light/dark theme, sidebar, and profile layout updates.
 - A local 500 occurred because the production build replaced a chunk in `.next` while the development server was running. The dev server was restarted and regenerated its development bundle; `/login` now returns HTTP 200. Avoid running `npm run build` concurrently with `npm run dev` in this workspace.
-- Commit `460a6c2` was pushed to `main`; GitHub reports the Vercel deployment check as successful, and the production `/login` page returns HTTP 200. Vercel environment values were not directly inspected, and authenticated production flows were not exercised.
+- Commit `5e5170e` was pushed to `main` with the latest sidebar, profile layout, and dashboard role summary changes. Vercel deployment status was not checked after this push.
 - Vercel production must have `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the auth store intentionally rejects SQLite fallback on Vercel. It also needs the app/auth secret, production `APP_BASE_URL`, SMTP settings, Google Sheets credentials, and service-account Editor access. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - No test attendee or test user was created. Existing user and attendance records were not cleared.
 
@@ -110,3 +112,10 @@ This document gathers the requested module changes, product decisions, and curre
 - **Auth database:** Local development uses SQLite; Vercel production uses Turso. It stores sign-in account records, password hashes, verification/reset tokens, and rate-limit state. Ordinary Church Member roster records and attendance remain in Google Sheets. The app has no fixed account-count cap; actual production usage is limited by the configured Turso plan and storage/usage quotas.
 - **Ushering Assistant Head:** Dashboard view, Attendance Entry, Manage Users add/edit without delete, Reports view without generation/export, and no Manage Events. Superadmin or Ushering Head can assign this role. Ushering Head can assign Church Member, Usherette, or Ushering Assistant Head. Superadmin is protected.
 - **Other saved UI updates:** Single app/footer credit is `© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro`. Loading keeps the logo still and animates a circular ring around it; reduced-motion settings disable the animation. Dashboard cards use equal sizing.
+
+## Saved Recall — December 24, 2026
+
+- **Dashboard member roles:** The dashboard shows counts for Church Member, Usherette, Ushering Assistant Head, and Ushering Head. It uses only rows in the Google Sheet and matches those rows to auth records by email to resolve updated roles. Auth-only accounts are not added; Superadmin is not shown or counted in this dashboard summary.
+- **Light and dark mode:** Theme styling now applies across all modules, including Dashboard, Attendance Entry, Reports, Manage Users, Manage Events, settings, forms, tables, and dialogs. Light mode uses white surfaces and a white sidebar; dark mode uses charcoal surfaces and a charcoal sidebar, based on the provided references.
+- **Sidebar profile:** The role label truncates when needed and long account emails wrap within the profile area instead of overflowing the sidebar.
+- **Latest code update:** Commit `5e5170e` (`Match sidebar theme and tidy profile layout`) was pushed to `main`. The production build passed before the push; check Vercel for deployment readiness.
