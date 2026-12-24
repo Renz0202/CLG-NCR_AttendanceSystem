@@ -357,6 +357,11 @@ td { padding: 17px 22px; }
 .user-import-result .user-import-errors { font-weight: 400; }
 :root[data-theme="dark"] .user-import-panel { background: #172235; }
 :root[data-theme="dark"] .user-import-errors { background: #34262b; color: #f0b1aa; }
+@media (max-width: 1100px) {
+  .user-import-heading-row { align-items: stretch; flex-direction: column; }
+  .user-import-controls { width: 100%; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
+  .user-import-controls .button { min-width: 0; flex: 1 1 180px; justify-content: center; text-align: center; white-space: normal; }
+}
 .inline-editor-panel { margin-top: 20px; padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); }
 .inline-editor-panel .module-card-heading { margin-bottom: 16px; }
 .inline-confirm-row, .event-delete-inline { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid #f0d6d6; border-radius: 6px; background: #fff7f7; color: var(--ink); font-size: 11px; }
@@ -774,3 +779,10 @@ td { padding: 17px 22px; }
 .profile-card > div:nth-child(2) strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-card > div:nth-child(2) span { overflow-wrap: anywhere; line-height: 1.35; }
 .profile-card .more { flex: 0 0 auto; margin-left: 0; }
+
+.dashboard-tabs { display: inline-flex; gap: 4px; margin: 0 0 8px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); }
+.dashboard-tab { min-height: 38px; padding: 8px 16px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; transition: background-color .16s ease, color .16s ease, box-shadow .16s ease; }
+.dashboard-tab[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 4px #1722351a; }
+:root[data-theme="dark"] .dashboard-tabs { background: #171717; border-color: #393939; }
+:root[data-theme="dark"] .dashboard-tab[aria-pressed="true"] { background: #303030; color: #fff; box-shadow: none; }
+@media (max-width: 720px) { .dashboard-tabs { display: flex; width: 100%; }.dashboard-tab { flex: 1; min-width: 0; padding-inline: 10px; } }

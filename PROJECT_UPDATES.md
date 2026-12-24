@@ -10,6 +10,7 @@ This document gathers the requested module changes, product decisions, and curre
 - Shows attendance counts, recent activity, and read-only attendee monitoring, with an event filter.
 - Uses five equal-size metric cards, including **First Timers Today**. The count follows the selected event filter and the dashboard does not show inviter details.
 - Shows a separate roster breakdown for Church Member, Usherette, Ushering Assistant Head, and Ushering Head. It counts only records present in the Google Sheet; matching auth records supply the current role when available. Superadmin is excluded from this dashboard summary.
+- Uses an **Overview** tab for summary cards and charts and an **Attendee Monitoring** tab for the searchable attendee table, keeping the table out of the long overview scroll. Attendee Monitoring paginates results with 10, 25, or 50 rows per page and resets to the first page when filters change.
 - The greeting, date, and clock use the current device time. The greeting changes between morning, afternoon, and evening.
 - The weekly attendance chart was removed because attendance is recorded for Sunday services and scheduled activities, not every week day.
 - Empty datasets show a clear empty state instead of sample attendance or fabricated user records.
@@ -64,7 +65,7 @@ This document gathers the requested module changes, product decisions, and curre
 - Authentication pages show **CHURCH OF THE LIVING GOD - NCR**, **Attendance System**, the supplied CLG-NCR logo, and the requested 1 Timothy 3:15 verse. The login greeting changes with the current time of day.
 - The system uses the supplied CLG-NCR branding. The loading and sidebar logo displays are circular. During loading, the logo remains still while a ring spins around it; reduced-motion preferences disable the animation.
 - A burger control collapses or opens the sidebar on desktop and opens the navigation drawer on smaller screens. The profile/account control is placed after the module links in the sidebar.
-- The account dropdown contains My Profile, User Guide, Install App, Superadmin-only System Settings, and Sign Out. User Guide launches the guided in-app tour; Install App provides browser/device installation instructions.
+- The account dropdown contains My Profile, User Guide, Install App, Superadmin-only System Settings, and Sign Out. User Guide launches the guided in-app tour, which describes the dashboard tabs; Install App provides browser/device installation instructions.
 - The notification bell is clickable and opens a notification panel; its current empty state says there are no new notifications.
 - The theme control switches between light and dark mode across all modules, forms, tables, cards, and dialogs. Light mode uses a white sidebar and dark mode uses a charcoal sidebar, following the supplied UI references. Password inputs include a visibility toggle.
 - Sidebar profile text is constrained to the available width so long account emails wrap instead of being clipped.
@@ -97,6 +98,7 @@ This document gathers the requested module changes, product decisions, and curre
 - Existing extra activities created before activity dates were added have no scheduled date. Edit each one in Manage Events and assign its date before recording attendance for it.
 - The current local preview is at `http://localhost:3000`. The latest `npm run build` passed after the role summary, app-wide light/dark theme, sidebar, and profile layout updates.
 - A local 500 occurred because the production build replaced a chunk in `.next` while the development server was running. The dev server was restarted and regenerated its development bundle; `/login` now returns HTTP 200. Avoid running `npm run build` concurrently with `npm run dev` in this workspace.
+- The Dashboard tabs were added locally. Production compilation and type checking passed, but page-data collection reported a missing `/api/events/[id]` module while the development server was listening on port 3000. Restarted `next dev`; local `/` and `/login` now return HTTP 200. Avoid running a production build while the development server is active.
 - Commit `5e5170e` was pushed to `main` with the latest sidebar, profile layout, and dashboard role summary changes. Vercel deployment status was not checked after this push.
 - Vercel production must have `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the auth store intentionally rejects SQLite fallback on Vercel. It also needs the app/auth secret, production `APP_BASE_URL`, SMTP settings, Google Sheets credentials, and service-account Editor access. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - No test attendee or test user was created. Existing user and attendance records were not cleared.
@@ -118,4 +120,37 @@ This document gathers the requested module changes, product decisions, and curre
 - **Dashboard member roles:** The dashboard shows counts for Church Member, Usherette, Ushering Assistant Head, and Ushering Head. It uses only rows in the Google Sheet and matches those rows to auth records by email to resolve updated roles. Auth-only accounts are not added; Superadmin is not shown or counted in this dashboard summary.
 - **Light and dark mode:** Theme styling now applies across all modules, including Dashboard, Attendance Entry, Reports, Manage Users, Manage Events, settings, forms, tables, and dialogs. Light mode uses white surfaces and a white sidebar; dark mode uses charcoal surfaces and a charcoal sidebar, based on the provided references.
 - **Sidebar profile:** The role label truncates when needed and long account emails wrap within the profile area instead of overflowing the sidebar.
-- **Latest code update:** Commit `5e5170e` (`Match sidebar theme and tidy profile layout`) was pushed to `main`. The production build passed before the push; check Vercel for deployment readiness.
+- **Local dashboard tabs:** Dashboard now has Overview and Attendee Monitoring views. The summary cards and charts stay under Overview; the searchable, event-filtered table is in Attendee Monitoring. This local change has not been committed or pushed.
+- **Local attendee pagination:** Attendee Monitoring now shows 10, 25, or 50 rows per page, with Previous/Next controls and a filtered result range. Search, status, and event filter changes return to page one.
+- **Previous code update:** Commit `5e5170e` (`Match sidebar theme and tidy profile layout`) was pushed to `main`. The production build passed before the push; check Vercel for deployment readiness.
+
+# Consolidated Update Recap — 2026-12-24
+
+This section records the cumulative CLG-NCR Attendance System updates discussed in this work session. Treat the items below as the implementation/review checklist for this local working copy; deploy only after the Git diff and build are reviewed.
+
+## UI, account, and navigation
+
+- Use CLG-NCR Attendance Monitoring branding, the Church of the Living God - NCR name, the supplied church logo, and the developer credit `© Renz Emmanuel Castro` in the footer.
+- Keep the login, password setup, and forgot-password pages visually consistent. The password creation flow should follow the login design.
+- Show a live, time-based greeting.
+- Provide an in-app User Guide and update its CSV import instructions.
+- Keep the install-app action in the profile dropdown and restore the last-opened module after a reload.
+- Improve light/dark theme contrast across all modules, including the charcoal sidebar in dark mode, and prevent mobile drawer/modal overlap.
+
+## User data and dashboard
+
+- Use the agreed dynamic User Information fields: required last name, first name, and local area; optional middle initial, age, address, department, ministry, and email (email required for usher roles).
+- For cell-group members, offer a leader dropdown and use N/A when they have no group. Remove the separate cell-group-name field.
+- Base the dashboard member-role breakdown only on people from the Google Sheet; exclude the system Superadmin account.
+- Keep Dashboard Overview and Attendee Monitoring as dashboard tabs, and paginate Attendee Monitoring results with selectable page sizes and working filters.
+
+## Responsive layout
+
+- Make all modules reflow across desktop, tablet, phone, and installed-app view. Keep cards and controls within the viewport, wrap action rows, and allow wide tables to scroll on small screens.
+- Correct the Manage Users import panel so its instructions remain readable and its template buttons stay compact with consistent spacing.
+
+## Release notes
+
+- The recent dashboard tabs, Attendee Monitoring pagination, and shared responsive styles were applied in the local working copy.
+- The production build passed on 2026-12-24 after the local development server was stopped. The development server was restarted afterward.
+- This recap is saved before release. Commit and push the reviewed changes so Vercel can deploy them.
