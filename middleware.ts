@@ -62,5 +62,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/forgot-password", "/set-password", "/api/auth/:path*", "/api/google-sheets/:path*", "/api/events/:path*"]
+  matcher: ["/", "/login", "/forgot-password", "/set-password", "/api/auth/:path*", "/api/google-sheets/:path*", "/api/events/:path*", "/api/attendance-years"]
 };

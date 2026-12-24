@@ -2,6 +2,7 @@ import { google } from "googleapis";
 import { isAccountRole, type AccountRole } from "./auth";
 
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "1ZDDqEzNLGRKEB-BdfzmpD8DoP75Dd2eTtPlJ7ZMiDII";
+const defaultSpreadsheetId = spreadsheetId;
 const attendeeHeaders = ["Role", "Last Name", "First Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Cell Leader Name", "Ministry", "Cell Group Role", "Adult Group", "Contact Number", "First Timer Attendee", "Invited By"];
 const attendanceHeaders = ["Date", "Event", "Attendee", "Time In", "Status"];
 
@@ -56,7 +57,8 @@ function attendanceSheetTitle() {
   return range.slice(0, range.indexOf("!")).replace(/^'/, "").replace(/'$/, "").replace(/''/g, "'");
 }
 
-async function ensureAttendanceLogHeaders(sheets: ReturnType<typeof google.sheets>) {
+async function ensureAttendanceLogHeaders(sheets: ReturnType<typeof google.sheets>, targetSpreadsheetId: string = defaultSpreadsheetId) {
+  const spreadsheetId = targetSpreadsheetId;
   const title = attendanceSheetTitle();
   let metadata = await sheets.spreadsheets.get({ spreadsheetId, fields: "sheets(properties(sheetId,title,gridProperties(rowCount)))" });
   let sheet = metadata.data.sheets?.find((item) => item.properties?.title === title);
@@ -128,11 +130,12 @@ function attendanceEventTabTitle(eventName: string) {
   return `Attendance - ${slug} - ${(hash >>> 0).toString(36)}`;
 }
 
-export async function ensureAttendanceEventTabs(eventNames: string[]) {
+export async function ensureAttendanceEventTabs(eventNames: string[], targetSpreadsheetId: string = defaultSpreadsheetId) {
+  const spreadsheetId = targetSpreadsheetId;
   const uniqueNames = [...new Set(eventNames.map((name) => name.trim()).filter(Boolean))];
   if (uniqueNames.length === 0) return;
   const sheets = getSheetsClient();
-  await ensureAttendanceLogHeaders(sheets);
+  await ensureAttendanceLogHeaders(sheets, spreadsheetId);
   const metadata = await sheets.spreadsheets.get({ spreadsheetId, fields: "sheets(properties(sheetId,title))" });
   const existingTitles = new Set(metadata.data.sheets?.map((sheet) => sheet.properties?.title || "") || []);
   const missingNames = uniqueNames.filter((name) => !existingTitles.has(attendanceEventTabTitle(name)));
@@ -173,9 +176,10 @@ export async function ensureAttendanceEventTabs(eventNames: string[]) {
   if (formattingRequests.length) await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: formattingRequests } });
 }
 
-export async function appendAttendance(values: string[]) {
+export async function appendAttendance(values: string[], targetSpreadsheetId: string = defaultSpreadsheetId) {
+  const spreadsheetId = targetSpreadsheetId;
   const sheets = getSheetsClient();
-  if (values[1]) await ensureAttendanceEventTabs([values[1]]);
+  if (values[1]) await ensureAttendanceEventTabs([values[1]], spreadsheetId);
   const range = normalizeSheetRange(process.env.GOOGLE_SHEETS_ATTENDANCE_RANGE, "'Attendance logs'!A1:E10000");
   return sheets.spreadsheets.values.append({
     spreadsheetId,
@@ -184,6 +188,34 @@ export async function appendAttendance(values: string[]) {
     insertDataOption: "INSERT_ROWS",
     requestBody: { values: [values] }
   });
+}
+
+export async function prepareAttendanceYearSpreadsheet(label: string, existingId?: string) {
+  const sheets = getSheetsClient();
+  let targetId = existingId;
+  if (!targetId) {
+    try {
+      const created = await sheets.spreadsheets.create({
+        requestBody: { properties: { title: `CLG-NCR Attendance - ${label}` }, sheets: [{ properties: { title: attendanceSheetTitle(), gridProperties: { frozenRowCount: 1 } } }] },
+        fields: "spreadsheetId"
+      });
+      targetId = created.data.spreadsheetId || undefined;
+    } catch {
+      throw new Error("Google could not create a spreadsheet. Create one in Google Sheets, share it with the service account as Editor, and enter its link here.");
+    }
+  }
+  if (!targetId) throw new Error("Google did not return a spreadsheet ID.");
+  const title = attendanceSheetTitle();
+  const metadata = await sheets.spreadsheets.get({ spreadsheetId: targetId, fields: "sheets(properties(title))" });
+  if (metadata.data.sheets?.some((sheet) => sheet.properties?.title === title)) {
+    const result = await sheets.spreadsheets.values.get({ spreadsheetId: targetId, range: `${quoteSheetTitle(title)}!A1:E1` });
+    const headers = (result.data.values?.[0] || []).map((value) => String(value).trim().toLowerCase());
+    if (headers.some(Boolean) && !attendanceHeaders.every((header, index) => headers[index] === header.toLowerCase())) {
+      throw new Error(`The ${title} tab must be empty or have the headers Date, Event, Attendee, Time In, Status. Existing data was left unchanged.`);
+    }
+  }
+  await ensureAttendanceLogHeaders(sheets, targetId);
+  return targetId;
 }
 
 export async function appendAttendee(values: string[]) {

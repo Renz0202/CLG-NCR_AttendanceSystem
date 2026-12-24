@@ -149,3 +149,66 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.settings-modal .attendance-year-settings {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.attendance-year-settings h3,
+.attendance-year-settings p {
+  margin: 0;
+}
+
+.attendance-year-settings p,
+.attendance-year-item span,
+.attendance-year-item a {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.attendance-year-list,
+.attendance-year-item > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.attendance-year-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.attendance-year-actions,
+.attendance-year-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.attendance-year-dates > label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.attendance-year-form {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.attendance-year-form input,
+.attendance-year-form select {
+  width: 100%;
+  min-width: 0;
+}

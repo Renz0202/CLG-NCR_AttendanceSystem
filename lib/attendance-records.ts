@@ -9,6 +9,21 @@ export type AttendanceRecord = {
   status: AttendanceStatus;
 };
 
+export function filterAttendanceRowsByPeriod(rows: string[][], startDate: string, endDate: string) {
+  if (!rows.length) return rows;
+  const headers = rows[0].map((cell) => cell.trim().toLowerCase().replace(/\s+/g, " "));
+  const dateIndex = headers.indexOf("date");
+  if (dateIndex < 0) return [];
+  const inPeriod = (value: string) => {
+    const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value.trim());
+    const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+    const key = iso ? `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`
+      : slash ? `${slash[3]}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}` : "";
+    return Boolean(key && key >= startDate && key <= endDate);
+  };
+  return [rows[0], ...rows.slice(1).filter((row) => inPeriod(row[dateIndex] || ""))];
+}
+
 export function parseAttendanceRows(rows: string[][]): AttendanceRecord[] {
   const headers = (rows[0] || []).map((cell) => cell.trim().toLowerCase().replace(/\s+/g, " "));
   const hasHeaders = headers.some((cell) => ["date", "service", "event", "status"].includes(cell));

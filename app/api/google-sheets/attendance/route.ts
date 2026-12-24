@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { appendAttendance, readAttendanceSheet } from "../../../../lib/google-sheets";
 import { listEvents, weekdays } from "../../../../lib/event-store";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
+import { resolveAttendanceYear } from "../../../../lib/attendance-year-store";
+import { filterAttendanceRowsByPeriod } from "../../../../lib/attendance-records";
 
 export const runtime = "nodejs";
 
@@ -21,8 +23,10 @@ export async function GET(request: Request) {
   if (!viewerRole) return NextResponse.json({ ok: false, error: "Your session is no longer active. Sign in again." }, { status: 401 });
   if (viewerRole === "Usherette" || viewerRole === "Church Member") return NextResponse.json({ ok: false, error: "Your account cannot view attendance reports." }, { status: 403 });
   try {
-    const result = await readAttendanceSheet();
-    return NextResponse.json({ ok: true, rows: result.rows });
+    const year = await resolveAttendanceYear(new URL(request.url).searchParams.get("yearId") || undefined);
+    const result = await readAttendanceSheet(year?.spreadsheetId);
+    const rows = year ? filterAttendanceRowsByPeriod(result.rows, year.startDate, year.endDate) : result.rows;
+    return NextResponse.json({ ok: true, rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load attendance records from Google Sheets.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
@@ -40,6 +44,10 @@ export async function POST(request: Request) {
     }
     const requestedWeekday = weekdayFromDateKey(body.date);
     if (!requestedWeekday) return NextResponse.json({ ok: false, error: "The attendance date is invalid." }, { status: 400 });
+    const year = await resolveAttendanceYear();
+    if (year && (body.date < year.startDate || body.date > year.endDate)) {
+      return NextResponse.json({ ok: false, error: `Today's date is outside the active attendance year (${year.label}). Ask a Superadmin to activate the matching year.` }, { status: 409 });
+    }
 
     const event = (await listEvents()).find((item) => item.name.toLowerCase() === body.service!.trim().toLowerCase());
     if (!event) return NextResponse.json({ ok: false, error: "This event is not active. No attendance log was saved." }, { status: 404 });
@@ -60,7 +68,7 @@ export async function POST(request: Request) {
 
     const values = [body.date, event.name, body.name, body.time];
     if (body.status) values.push(body.status);
-    await appendAttendance(values);
+    await appendAttendance(values, year?.spreadsheetId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to save attendance to Google Sheets.";

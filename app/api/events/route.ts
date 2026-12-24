@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createEvent, listEvents, type EventType } from "../../../lib/event-store";
 import { ensureAttendanceEventTabs } from "../../../lib/google-sheets";
 import { getVerifiedAccountRole } from "../../../lib/account-authorization";
+import { resolveAttendanceYear } from "../../../lib/attendance-year-store";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,8 @@ export async function GET() {
     const events = await listEvents();
     let warning = "";
     try {
-      await ensureAttendanceEventTabs(events.map((event) => event.name));
+      const year = await resolveAttendanceYear();
+      await ensureAttendanceEventTabs(events.map((event) => event.name), year?.spreadsheetId);
     } catch {
       warning = "Event tabs could not be prepared in Google Sheets. Attendance will retry when it is recorded.";
     }

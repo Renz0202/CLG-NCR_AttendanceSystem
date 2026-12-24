@@ -150,6 +150,9 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 - Correct the Manage Users import panel so its instructions remain readable and its template buttons stay compact with consistent spacing.
 - Follow-up fix: the import panel now uses a responsive grid. The previous flex basis was interpreted as a height when the layout switched to a column, leaving a large gap below the instructions.
 - Dashboard cards now wrap when the sidebar leaves too little room. The attendance donut stays circular, its legend stays inside the card, and the four role cards use two columns in narrow layouts.
+- Only Superadmin can create, edit, or activate **Attendance years** in System Settings. The server checks this permission. Each year has a name, start and end dates, and a separate Google spreadsheet. Years cannot overlap. The first year becomes active automatically.
+- Attendance is written to the active year's spreadsheet only when the date falls within its period. Reports can open previous years or legacy attendance. Existing records are never moved when a year is added or edited.
+- Link an existing spreadsheet shared with the service account as Editor, or use the creation option when Google permits it. If creation is unavailable, create and share the spreadsheet manually. Keep the original User Information roster in the original spreadsheet.
 
 ## Release notes
 
