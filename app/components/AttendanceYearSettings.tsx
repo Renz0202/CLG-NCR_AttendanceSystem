@@ -10,7 +10,7 @@ export type AttendanceYearView = {
   spreadsheetId?: string;
 };
 
-export type AttendanceYearState = { years: AttendanceYearView[]; activeYearId: string | null; mainSpreadsheetId?: string };
+export type AttendanceYearState = { years: AttendanceYearView[]; activeYearId: string | null; mainSpreadsheetId?: string; attendanceSheetTitle?: string };
 
 function initialDraft(years: AttendanceYearView[] = []) {
   const latest = [...years].sort((first, second) => second.endDate.localeCompare(first.endDate))[0];
@@ -74,7 +74,7 @@ export default function AttendanceYearSettings({ state, loadError, onChange, onR
 
   return <section className="attendance-year-settings" aria-labelledby="attendance-year-title">
     <h3 id="attendance-year-title">Attendance years</h3>
-    <p>Manage the active attendance period and its spreadsheet. The first year becomes active automatically. Existing logs stay in their original spreadsheet.</p>
+    <p>Choose the attendance period and the spreadsheet that receives its logs. The first year becomes active automatically. Existing logs stay in their original spreadsheet.</p>
     {loadError && <div className="login-error" role="alert">{loadError} <button type="button" className="text-button" onClick={onRetry}>Retry</button></div>}
     {!state && !loadError && <p>Loading attendance years…</p>}
     {state && <>

@@ -6,6 +6,10 @@ export const ACCOUNT_ROLES = ["Superadmin", "Ushering Head", "Ushering Assistant
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 export const ADMIN_EMAIL = (process.env.CLG_ADMIN_EMAIL || "clgncrattendance.2026@gmail.com").trim().toLowerCase();
 
+export function isSettingsAdmin(email: string, role: AccountRole) {
+  return role === "Superadmin" && email.trim().toLowerCase() === ADMIN_EMAIL;
+}
+
 export function isAccountRole(value: unknown): value is AccountRole {
   return typeof value === "string" && ACCOUNT_ROLES.includes(value as AccountRole);
 }

@@ -120,7 +120,7 @@ This document gathers the requested module changes, product decisions, and curre
 - **Dashboard member roles:** The dashboard shows counts for Church Member, Usherette, Ushering Assistant Head, and Ushering Head. It uses only rows in the Google Sheet and matches those rows to auth records by email to resolve updated roles. Auth-only accounts are not added; Superadmin is not shown or counted in this dashboard summary.
 - **Light and dark mode:** Theme styling now applies across all modules, including Dashboard, Attendance Entry, Reports, Manage Users, Manage Events, settings, forms, tables, and dialogs. Light mode uses white surfaces and a white sidebar; dark mode uses charcoal surfaces and a charcoal sidebar, based on the provided references.
 - **Sidebar profile:** The role label truncates when needed and long account emails wrap within the profile area instead of overflowing the sidebar.
-- **Local dashboard tabs:** Dashboard now has Overview and Attendee Monitoring views. The summary cards and charts stay under Overview; the searchable, event-filtered table is in Attendee Monitoring. This local change has not been committed or pushed.
+- **Dashboard tabs:** Dashboard has Overview and Attendee Monitoring views. The summary cards and charts stay under Overview; the searchable, event-filtered table is in Attendee Monitoring.
 - **Local attendee pagination:** Attendee Monitoring now shows 10, 25, or 50 rows per page, with Previous/Next controls and a filtered result range. Search, status, and event filter changes return to page one.
 - **Previous code update:** Commit `5e5170e` (`Match sidebar theme and tidy profile layout`) was pushed to `main`. The production build passed before the push; check Vercel for deployment readiness.
 
@@ -139,7 +139,7 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 
 ## User data and dashboard
 
-- Use the agreed dynamic User Information fields: required last name, first name, and local area; optional middle initial, age, address, department, ministry, and email (email required for usher roles).
+- Use the dynamic User Information fields: required last name and first name; optional local area, middle initial, age, address, department, ministry, and email (email required for usher roles).
 - For cell-group members, offer a leader dropdown and use N/A when they have no group. Remove the separate cell-group-name field.
 - Base the dashboard member-role breakdown only on people from the Google Sheet; exclude the system Superadmin account.
 - Keep Dashboard Overview and Attendee Monitoring as dashboard tabs, and paginate Attendee Monitoring results with selectable page sizes and working filters.
@@ -155,8 +155,22 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 - Link an existing spreadsheet shared with the service account as Editor, or use the creation option when Google permits it. If creation is unavailable, create and share the spreadsheet manually. Keep the original User Information roster in the original spreadsheet.
 - System Settings separates Attendance years and Google Sheets into tabs. Adding a year suggests the period after the latest registered year and defaults to creating a spreadsheet. The first year can use the server's main spreadsheet without entering its ID again.
 
+## Attendance Year Setup
+
+- System Settings opens on the Attendance years tab. The year list shows the active period and links to each registered spreadsheet. Add attendance year opens the form with the next suggested dates and name.
+- Choose **Use main spreadsheet** to register the existing server spreadsheet for a year without copying its ID. A spreadsheet can be linked to one year. For another year, choose **Create Google spreadsheet** or **Link existing spreadsheet**.
+- Creating a spreadsheet requires Google to permit the service account to create files. If it cannot, create a spreadsheet in Google Sheets, share it with the service account as Editor, and link it in the form.
+- The original spreadsheet contains the User Information roster and may contain the existing Attendance logs and event tabs. Registering a year does not move old records. New attendance goes to the active year's spreadsheet within its date range.
+
+## Settings access and spreadsheet privacy
+
+- System Settings and spreadsheet links are available only to the verified Superadmin whose email matches `CLG_ADMIN_EMAIL`. The server checks this identity for attendance-year changes and connection tests. Other signed-in roles receive year labels and dates without spreadsheet IDs.
+- The Google Sheets tab displays the server's main connection as read-only. Configure the spreadsheet ID, attendance range, and service-account credentials in the server environment or Vercel environment variables.
+- Google Drive sharing applies to the entire spreadsheet, including User Information and Attendance logs tabs. Set General access to Restricted and share with the authorized Gmail and the service account as Editor. Review and remove other existing shares in Google Drive. The app does not change Google sharing permissions.
+- Existing role-based access to user management and attendance within the app remains in place.
+
 ## Release notes
 
-- The recent dashboard tabs, Attendee Monitoring pagination, and shared responsive styles were applied in the local working copy.
-- The production build passed on 2026-12-24 after the local development server was stopped. The development server was restarted afterward.
-- This recap is saved before release. Commit and push the reviewed changes so Vercel can deploy them.
+- Dashboard tabs, Attendee Monitoring pagination, responsive layouts, and the Attendance Year features were committed and pushed to `main`.
+- The production build and TypeScript checks passed for the settings access and spreadsheet privacy revision.
+- The preceding settings navigation commit was `c21c1e2`. Vercel deployment readiness has not been confirmed here.

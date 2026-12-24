@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         row[cellGroupRole] || "",
         row[adultGroup] || ""
       ]);
-      return NextResponse.json({ ok: true, spreadsheetId: result.spreadsheetId, range: result.range, rows: [headers, ...rows] });
+      return NextResponse.json({ ok: true, rows: [headers, ...rows] }, { headers: { "Cache-Control": "no-store" } });
     }
     const rows = result.rows.map((row, rowIndex) => {
       if (rowIndex === 0 || department < 0) return row;
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
       normalizedRow[department] = normalized;
       return normalizedRow;
     });
-    return NextResponse.json({ ok: true, ...result, rows });
+    return NextResponse.json({ ok: true, rows }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load attendees from Google Sheets.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });

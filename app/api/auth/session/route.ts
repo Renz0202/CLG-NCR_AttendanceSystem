@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "../../../../lib/auth";
+import { isSettingsAdmin, SESSION_COOKIE_NAME, verifySessionToken } from "../../../../lib/auth";
 import { getAuthUser } from "../../../../lib/auth-store";
 
 export const runtime = "nodejs";
@@ -13,5 +13,5 @@ export async function GET(request: NextRequest) {
     response.cookies.delete(SESSION_COOKIE_NAME);
     return response;
   }
-  return NextResponse.json({ ok: true, email: payload.email, role: payload.role });
+  return NextResponse.json({ ok: true, email: payload.email, role: payload.role, canManageSettings: isSettingsAdmin(payload.email, payload.role) });
 }

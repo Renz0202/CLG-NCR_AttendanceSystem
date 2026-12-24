@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "../../../lib/auth";
+import { isSettingsAdmin, SESSION_COOKIE_NAME, verifySessionToken } from "../../../lib/auth";
 import { getAuthUser } from "../../../lib/auth-store";
 import { activateAttendanceYear, addAttendanceYear, getAttendanceYears, updateAttendanceYear, validateAttendanceYear } from "../../../lib/attendance-year-store";
-import { getMainSpreadsheetId, prepareAttendanceYearSpreadsheet } from "../../../lib/google-sheets";
+import { getAttendanceSheetTitle, getMainSpreadsheetId, prepareAttendanceYearSpreadsheet } from "../../../lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function verifiedRole(request: NextRequest) {
+async function verifiedAccount(request: NextRequest) {
   const session = await verifySessionToken(request.cookies.get(SESSION_COOKIE_NAME)?.value, process.env.CLG_AUTH_SECRET);
   if (!session || session.role === "Church Member") return null;
   const user = await getAuthUser(session.email);
-  return user?.role === session.role && user.status === "Active" && user.emailVerified ? user.role : null;
+  return user?.role === session.role && user.status === "Active" && user.emailVerified ? { role: user.role, email: user.email } : null;
 }
 
 function responseState(state: Awaited<ReturnType<typeof getAttendanceYears>>, admin: boolean) {
-  return { ok: true, activeYearId: state.activeYearId, ...(admin ? { mainSpreadsheetId: getMainSpreadsheetId() } : {}), years: state.years.map(({ spreadsheetId, ...year }) => admin ? { ...year, spreadsheetId } : year) };
+  return { ok: true, activeYearId: state.activeYearId, ...(admin ? { mainSpreadsheetId: getMainSpreadsheetId(), attendanceSheetTitle: getAttendanceSheetTitle() } : {}), years: state.years.map(({ spreadsheetId, ...year }) => admin ? { ...year, spreadsheetId } : year) };
 }
 
 function spreadsheetId(value: string) {
@@ -26,14 +26,14 @@ function spreadsheetId(value: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const role = await verifiedRole(request);
-  if (!role) return NextResponse.json({ ok: false, error: "Sign in again to view attendance years." }, { status: 401 });
-  return NextResponse.json(responseState(await getAttendanceYears(), role === "Superadmin"), { headers: { "Cache-Control": "no-store" } });
+  const account = await verifiedAccount(request);
+  if (!account) return NextResponse.json({ ok: false, error: "Sign in again to view attendance years." }, { status: 401 });
+  return NextResponse.json(responseState(await getAttendanceYears(), isSettingsAdmin(account.email, account.role)), { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: NextRequest) {
-  const role = await verifiedRole(request);
-  if (role !== "Superadmin") return NextResponse.json({ ok: false, error: "Only Superadmin can configure attendance years." }, { status: role ? 403 : 401 });
+  const account = await verifiedAccount(request);
+  if (!account || !isSettingsAdmin(account.email, account.role)) return NextResponse.json({ ok: false, error: "Only the configured Superadmin can configure attendance years." }, { status: account ? 403 : 401 });
   try {
     const body = await request.json() as { label?: unknown; startDate?: unknown; endDate?: unknown; spreadsheet?: unknown; createSpreadsheet?: unknown; useMainSpreadsheet?: unknown };
     if (typeof body.label !== "string" || typeof body.startDate !== "string" || typeof body.endDate !== "string") throw new Error("Enter the year name and dates.");
@@ -55,8 +55,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const role = await verifiedRole(request);
-  if (role !== "Superadmin") return NextResponse.json({ ok: false, error: "Only Superadmin can activate attendance years." }, { status: role ? 403 : 401 });
+  const account = await verifiedAccount(request);
+  if (!account || !isSettingsAdmin(account.email, account.role)) return NextResponse.json({ ok: false, error: "Only the configured Superadmin can activate attendance years." }, { status: account ? 403 : 401 });
   try {
     const body = await request.json() as { id?: unknown };
     if (typeof body.id !== "string") throw new Error("Choose an attendance year.");
@@ -67,8 +67,8 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const role = await verifiedRole(request);
-  if (role !== "Superadmin") return NextResponse.json({ ok: false, error: "Only Superadmin can edit attendance years." }, { status: role ? 403 : 401 });
+  const account = await verifiedAccount(request);
+  if (!account || !isSettingsAdmin(account.email, account.role)) return NextResponse.json({ ok: false, error: "Only the configured Superadmin can edit attendance years." }, { status: account ? 403 : 401 });
   try {
     const body = await request.json() as { id?: unknown; label?: unknown; startDate?: unknown; endDate?: unknown };
     if (typeof body.id !== "string" || typeof body.label !== "string" || typeof body.startDate !== "string" || typeof body.endDate !== "string") throw new Error("Enter the year name and dates.");

@@ -58,6 +58,8 @@ function attendanceSheetTitle() {
   return range.slice(0, range.indexOf("!")).replace(/^'/, "").replace(/'$/, "").replace(/''/g, "'");
 }
 
+export function getAttendanceSheetTitle() { return attendanceSheetTitle(); }
+
 async function ensureAttendanceLogHeaders(sheets: ReturnType<typeof google.sheets>, targetSpreadsheetId: string = defaultSpreadsheetId) {
   const spreadsheetId = targetSpreadsheetId;
   const title = attendanceSheetTitle();

@@ -77,11 +77,6 @@ type Attendee = {
   time: string;
 };
 
-type SystemSettings = {
-  spreadsheetId: string;
-  attendanceSheet: string;
-};
-
 type SystemUser = {
   id: string;
   rowNumber: number | null;
@@ -257,6 +252,7 @@ export default function Home() {
   const [isReady, setIsReady] = useState(false);
   const [accountRole, setAccountRole] = useState<AccountRole | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
+  const [canManageSettings, setCanManageSettings] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [attendees, setAttendees] = useState<Attendee[]>(initialAttendees);
@@ -316,7 +312,6 @@ export default function Home() {
   const [editingUserDraft, setEditingUserDraft] = useState<PersonalInformation>(emptyPersonalInformation);
   const [editingMinistryCustom, setEditingMinistryCustom] = useState(false);
   const [pendingDeleteUser, setPendingDeleteUser] = useState<SystemUser | null>(null);
-  const [settings, setSettings] = useState<SystemSettings>({ spreadsheetId: "1ZDDqEzNLGRKEB-BdfzmpD8DoP75Dd2eTtPlJ7ZMiDII", attendanceSheet: "Attendance logs" });
   const [attendanceYears, setAttendanceYears] = useState<AttendanceYearState | null>(null);
   const [attendanceYearsError, setAttendanceYearsError] = useState("");
   const [reportYearId, setReportYearId] = useState("");
@@ -343,10 +338,11 @@ export default function Home() {
           response = await fetchWithTimeout("/api/auth/session", undefined, 10000);
         }
         if (!response.ok) throw new Error("Your session has expired.");
-        const session = await response.json() as { email: string; role: AccountRole };
+        const session = await response.json() as { email: string; role: AccountRole; canManageSettings: boolean };
         if (cancelled) return;
         setAccountRole(session.role);
         setAccountEmail(session.email);
+        setCanManageSettings(session.canManageSettings === true);
         const allowedViews = getAccessibleViews(session.role);
         const savedView = window.localStorage.getItem(getLastModuleStorageKey(session.email));
         setActiveView(savedView && allowedViews.includes(savedView) ? savedView : allowedViews[0]);
@@ -364,11 +360,6 @@ export default function Home() {
     if (!accountEmail || !accountRole || !getAccessibleViews(accountRole).includes(activeView)) return;
     window.localStorage.setItem(getLastModuleStorageKey(accountEmail), activeView);
   }, [activeView, accountEmail, accountRole]);
-
-  useEffect(() => {
-    const savedSettings = window.localStorage.getItem("clg-ncr-settings");
-    if (savedSettings) setSettings((current) => ({ ...current, ...JSON.parse(savedSettings) }));
-  }, []);
 
   async function loadAttendanceYears() {
     setAttendanceYearsError("");
@@ -603,19 +594,12 @@ export default function Home() {
     void notifySuccess("Attendance report exported.");
   }
 
-  function saveSettings(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    window.localStorage.setItem("clg-ncr-settings", JSON.stringify(settings));
-    setShowSettings(false);
-    void notifySuccess("System settings saved.");
-  }
-
   async function testGoogleSheetsConnection() {
     try {
-      const response = await fetch(`/api/google-sheets/test?spreadsheetId=${encodeURIComponent(settings.spreadsheetId)}`);
-      const result = await response.json() as { ok?: boolean; rows?: string[][]; error?: string };
+      const response = await fetch("/api/google-sheets/test", { cache: "no-store" });
+      const result = await response.json() as { ok?: boolean; rowCount?: number; error?: string };
       if (!response.ok || !result.ok) throw new Error(result.error || "Google Sheets connection failed.");
-      void notifySuccess(`Google Sheets connected. ${result.rows?.length || 0} rows found in Attendance logs.`);
+      void notifySuccess(`Google Sheets connected. ${result.rowCount || 0} attendance rows found.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Google Sheets connection failed.";
       const { default: alertify } = await import("alertifyjs");
@@ -1354,7 +1338,7 @@ export default function Home() {
             </button>
             {showProfileMenu && <div className="profile-dropdown" id="account-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowSettings(false); closeMobileSidebar(); setShowProfile(true); }}><span>◎</span>My profile</button>
-              {accountRole === "Superadmin" && <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowProfile(false); closeMobileSidebar(); setShowSettings(true); }}><span>⚙</span>System settings</button>}
+              {canManageSettings && <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowProfile(false); closeMobileSidebar(); setShowSettings(true); }}><span>⚙</span>System settings</button>}
               <button type="button" role="menuitem" onClick={() => void startUserGuide()}><span>ⓘ</span>User Guide</button>
               <InstallAppButton />
               <div className="profile-menu-divider" role="separator" />
@@ -1443,14 +1427,22 @@ export default function Home() {
 
       {generatedReport && accountRole !== "Ushering Assistant Head" && <div className="modal-backdrop report-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setGeneratedReport(null); }}><section id="generated-attendance-report" className="modal report-preview-modal" role="dialog" aria-modal="true" aria-labelledby="generated-report-title"><div className="modal-header"><div><div className="eyebrow">CLG-NCR attendance report</div><h2 id="generated-report-title">Report preview</h2><p>Generated {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(generatedReport.generatedAt))}</p></div><button type="button" className="close-button report-preview-close" aria-label="Close report preview" onClick={() => setGeneratedReport(null)}>×</button></div><div className="generated-report-filters"><div><span>Attendance year</span><strong>{generatedReport.yearLabel}</strong></div><div><span>Date range</span><strong>{generatedReport.dateFrom || generatedReport.dateTo ? `${generatedReport.dateFrom || "Any date"} – ${generatedReport.dateTo || "Any date"}` : "All dates"}</strong></div><div><span>Event</span><strong>{generatedReport.service || "All events"}</strong></div><div><span>Attendee</span><strong>{generatedReport.attendee || "All attendees"}</strong></div><div><span>Status</span><strong>{generatedReport.status}</strong></div><div><span>Attendee type</span><strong>{generatedReport.firstTimer === "all" ? "All attendees" : generatedReport.firstTimer === "first" ? "First timers" : "Not first timers"}</strong></div><div><span>Invited by</span><strong>{generatedReport.invitedBy || "All inviters"}</strong></div></div><div className="report-summary generated-report-summary"><div><span>Attendance entries</span><strong>{generatedReport.rows.length}</strong></div><div><span>First timers</span><strong>{generatedReport.rows.filter((row) => row.isFirstTimer).length}</strong></div><div><span>Present</span><strong>{generatedReport.rows.filter((row) => row.status === "Present").length}</strong></div><div><span>Late</span><strong>{generatedReport.rows.filter((row) => row.status === "Late").length}</strong></div><div><span>Absent</span><strong>{generatedReport.rows.filter((row) => row.status === "Absent").length}</strong></div></div><div className="generated-report-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Attendee</th><th>Time In</th><th>Status</th><th>First Timer</th><th>Invited By</th></tr></thead><tbody>{generatedReport.rows.map((record) => <tr key={record.id}><td>{record.date}</td><td>{record.service}</td><td>{record.name}</td><td>{record.time}</td><td>{record.status}</td><td>{record.isFirstTimer ? "Yes" : "No"}</td><td>{record.invitedBy || "—"}</td></tr>)}</tbody></table>{generatedReport.rows.length === 0 && <div className="entry-empty">No attendance records match these report filters.</div>}</div><div className="modal-actions generated-report-actions"><button type="button" className="button secondary" onClick={() => setGeneratedReport(null)}>Close preview</button><button type="button" className="button secondary" onClick={() => exportCsv(generatedReport.rows)}>Export CSV</button><button type="button" className="button primary" onClick={() => window.print()}>Print / Save as PDF</button></div></section></div>}
       {showProfile && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProfile(false); }}><div className="modal module-modal profile-modal"><div className="modal-header"><div><div className="eyebrow">My profile</div><h2>{accountRole || "Account"} profile</h2><p>Account information for the current user.</p></div><button className="close-button" onClick={() => setShowProfile(false)}>×</button></div><div className="profile-hero"><div className="profile-avatar">{initials(accountRole || "Account")}</div><div><strong>{accountEmail}</strong><span>{accountRole}</span></div></div><div className="profile-details"><div><span>Account status</span><strong>Active</strong></div><div><span>Access level</span><strong>{accountRole === "Superadmin" ? "Full system access" : accountRole === "Ushering Head" ? "User, event, report, and attendance access" : accountRole === "Ushering Assistant Head" ? "Dashboard, attendance entry, user add/edit without delete, and report viewing without generation" : "Attendance entry"}</strong></div><div><span>System</span><strong>CLG-NCR Attendance Monitoring</strong></div></div><div className="modal-actions"><button className="button primary" onClick={() => setShowProfile(false)}>Done</button></div></div></div>}
-      {showSettings && accountRole === "Superadmin" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSettings(false); }}>
+      {showSettings && canManageSettings && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSettings(false); }}>
         <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="system-settings-title">
           <div className="modal-header"><div><div className="eyebrow">System settings</div><h2 id="system-settings-title">System settings</h2><p>Manage attendance years and Google Sheets connections.</p></div><button type="button" className="close-button" aria-label="Close settings" onClick={() => setShowSettings(false)}>×</button></div>
           <div className="settings-tabs" role="group" aria-label="Settings sections">
             <button type="button" aria-pressed={settingsTab === "years"} onClick={() => setSettingsTab("years")}>Attendance years</button>
             <button type="button" aria-pressed={settingsTab === "sheets"} onClick={() => setSettingsTab("sheets")}>Google Sheets</button>
           </div>
-          {settingsTab === "years" ? <AttendanceYearSettings state={attendanceYears} loadError={attendanceYearsError} onChange={applyAttendanceYears} onRetry={() => void loadAttendanceYears()} /> : <section className="settings-sheet-section"><form onSubmit={saveSettings}><div className="settings-status"><span className="status-indicator"></span><div><strong>Server credentials required</strong><span>Keep the service-account email and private key in <code>.env.local</code>.</span></div></div><label>Google spreadsheet ID<input value={settings.spreadsheetId} onChange={(event) => setSettings((current) => ({ ...current, spreadsheetId: event.target.value }))} placeholder="Paste the ID from the Sheet URL" /></label><label>Attendance sheet tab<input value={settings.attendanceSheet} onChange={(event) => setSettings((current) => ({ ...current, attendanceSheet: event.target.value }))} placeholder="Attendance logs" /></label><div className="settings-help">Use the tabs <strong>User Information</strong> and <strong>Attendance logs</strong>. The User Information columns are Role, Last Name, First Name, Middle Initial, Email, Age, Address, Local Area, Department, Cell Leader Name, Ministry, Cell Group Role, Adult Group, Contact Number, First Timer Attendee, Invited By. Cell Leader Name is generated for Cellgroup Leaders; Cellgroup Members select a saved leader or leave it blank until the leader is registered. Contact Number is optional; Invited By is required for first timers. Roles control account access; church members do not have attendance-system access. Share the Google Sheet with your service-account email as <strong>Editor</strong>. The private key must never be entered in this form.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={testGoogleSheetsConnection}>Test connection</button><button type="button" className="button secondary" onClick={() => setShowSettings(false)}>Cancel</button><button type="submit" className="button primary">Save settings</button></div></form></section>}
+          {settingsTab === "years" ? <AttendanceYearSettings state={attendanceYears} loadError={attendanceYearsError} onChange={applyAttendanceYears} onRetry={() => void loadAttendanceYears()} /> : <section className="settings-sheet-section">
+            <h3>Google Sheets connection</h3>
+            <p>View the server's main spreadsheet connection. Attendance years can use their own spreadsheets.</p>
+            <div className="settings-status"><span className="status-indicator"></span><div><strong>Server configuration</strong><span>Manage credentials and the main spreadsheet in the server environment or Vercel environment variables.</span></div></div>
+            <label>Google spreadsheet ID<input readOnly value={attendanceYears?.mainSpreadsheetId || ""} placeholder="Loading connection…" /></label>
+            <label>Attendance sheet tab<input readOnly value={attendanceYears?.attendanceSheetTitle || ""} /></label>
+            <div className="settings-help"><strong>Spreadsheet privacy</strong><p>User Information and Attendance logs can be tabs in the same Google spreadsheet. Anyone with access to that file can view its tabs. Keep General access Restricted in Google Drive and share only with the authorized Gmail and the service account as Editor. Manage other sharing permissions in Google Drive.</p></div>
+            <div className="modal-actions"><button type="button" className="button secondary" onClick={testGoogleSheetsConnection}>Test connection</button><button type="button" className="button primary" onClick={() => setShowSettings(false)}>Done</button></div>
+          </section>}
         </div>
       </div>}
       {showSignOutConfirm && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSignOutConfirm(false); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="sign-out-title"><div className="modal-header"><div><div className="eyebrow">Account</div><h2 id="sign-out-title">Sign out?</h2><p>Are you sure you want to sign out?</p></div><button className="close-button" aria-label="Close sign out confirmation" onClick={() => setShowSignOutConfirm(false)}>×</button></div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowSignOutConfirm(false)}>Cancel</button><button type="button" className="button primary" onClick={confirmSignOut}>Sign out</button></div></section></div>}
