@@ -13,6 +13,7 @@ import UserInformationFields, {
   type UserInformationRole as AccountRole
 } from "./components/UserInformationFields";
 import { parseAttendanceRows, type AttendanceRecord } from "../lib/attendance-records";
+import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../lib/departments";
 import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaderAliases, userImportHeaders } from "../lib/user-import-workbook";
 import { useRouter } from "next/navigation";
 
@@ -136,7 +137,7 @@ function getAssignableAccountRoles(role: AccountRole | null): AccountRole[] {
   return role === "Ushering Assistant Head" ? ["Church Member"] : [];
 }
 const emptyPersonalInformation: PersonalInformation = { role: "Church Member", lastName: "", firstName: "", middleInitial: "", email: "", contactNumber: "", isFirstTimer: false, invitedBy: "", age: "", address: "", localArea: "", department: "", adultGroup: "", cellGroup: "", cellGroupRole: "N/A", ministry: "" };
-const departmentOptions: Department[] = ["Adult", "Youth", "Young Professional", "Kids"];
+const departmentOptions: Department[] = [...DEPARTMENT_OPTIONS];
 const adultGroupOptions: Exclude<AdultGroup, "">[] = ["Mens", "Womens"];
 const usheringMinistry = "Ushering Ministry";
 const isUsheringRole = (role: AccountRole) => role === "Ushering Head" || role === "Ushering Assistant Head" || role === "Usherette";
@@ -747,6 +748,8 @@ export default function Home() {
       ["CLG-NCR User Information CSV Guide"],
       ["Required: First Name and Last Name."],
       ["Optional: Middle Initial, Contact Number, Age, Address, Local Area, Department, Adult Group, Cell Group Role, Ministry, and First Timer Attendee."],
+      [`Department choices: ${departmentOptions.join("; ")}.`],
+      ["Adult Group is optional and applies only to Adult; choose Mens or Womens."],
       ["If First Timer Attendee is Yes, enter the inviter in Invited By."],
       ["Email is optional for Church Members; Usherette, Ushering Assistant Head, and Ushering Head need an email for login."],
       ["Cell Leader Name is automatic for Cellgroup Leaders. For Cellgroup Members, select or enter their leader name. Leave blank if that leader is not registered yet; use N/A only if there is no group."],
@@ -830,7 +833,7 @@ export default function Home() {
         const invitedBy = read(row, "Invited By");
         const localArea = read(row, "Local area");
         const rawDepartment = read(row, "Department");
-        const department = departmentOptions.find((option) => option.toLowerCase() === rawDepartment.toLowerCase()) || "";
+        const department = normalizeDepartment(rawDepartment);
         const rawAdultGroup = read(row, "Adult Group");
         const adultGroup = adultGroupOptions.find((option) => option.toLowerCase() === rawAdultGroup.toLowerCase()) || "";
         const rawCellGroupRole = read(row, "Cell Group Role");
@@ -1075,7 +1078,7 @@ export default function Home() {
     }
     setEditingUser(user);
     const oldDepartment = user.department.trim().toLowerCase();
-    const normalizedDepartment: Department | "" = departmentOptions.includes(user.department as Department) ? user.department as Department : oldDepartment.startsWith("adult") ? "Adult" : "";
+    const normalizedDepartment: Department | "" = normalizeDepartment(user.department) || (oldDepartment.startsWith("adult") ? "Adult" : "");
     const legacyAdultGroup: AdultGroup = oldDepartment.includes("adult - mens") && !oldDepartment.includes("womens") ? "Mens" : oldDepartment.includes("adult - womens") ? "Womens" : "";
     const ministry = isUsheringRole(user.role) ? usheringMinistry : user.ministry;
     const cellGroupRole = user.cellGroupRole || (user.cellGroup ? "Cellgroup Member" : "N/A");

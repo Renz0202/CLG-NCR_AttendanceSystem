@@ -4,10 +4,11 @@ import { isAccountRole, type AccountRole } from "../../../../../lib/auth";
 import { getVerifiedAccountRole } from "../../../../../lib/account-authorization";
 import { deleteActionToken, deleteAuthUser, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, saveAuthUser } from "../../../../../lib/auth-store";
 import { isEmailDeliveryConfigured, sendPasswordActionEmail } from "../../../../../lib/auth-email";
+import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../../../../../lib/departments";
 
 export const runtime = "nodejs";
 
-const validDepartments = ["Adult", "Youth", "Young Professional", "Kids"];
+const validDepartments: readonly string[] = DEPARTMENT_OPTIONS;
 const validAdultGroups = ["Mens", "Womens"];
 const usheringMinistry = "Ushering Ministry";
 
@@ -57,7 +58,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const age = body.age?.trim() || "";
     const address = body.address?.trim() || "";
     const localArea = body.localArea?.trim() || "";
-    const department = body.department?.trim() || "";
+    const rawDepartment = body.department?.trim() || "";
+    const department = normalizeDepartment(rawDepartment) || rawDepartment;
     const adultGroup = body.adultGroup?.trim() || "";
     const contactNumber = body.contactNumber?.trim() ?? sheetRecord?.contactNumber ?? "";
     const isFirstTimer = body.isFirstTimer === undefined

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { appendAttendee, readAttendeesSheet, readUserAccounts } from "../../../../lib/google-sheets";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
+import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../../../../lib/departments";
 
 export const runtime = "nodejs";
 
@@ -14,10 +15,10 @@ export async function GET(request: Request) {
     const lastName = index("Last Name");
     const firstName = index("First Name");
     const middleInitial = index("Middle Initial");
+    const department = index("Department");
     const cellGroupName = index("Cell Leader Name") >= 0 ? index("Cell Leader Name") : index("Cell Group Name") >= 0 ? index("Cell Group Name") : index("Cell Group");
     const cellGroupRole = index("Cell Group Role");
     if (accountRole === "Usherette" || accountRole === "Ushering Head" || accountRole === "Ushering Assistant Head") {
-      const department = index("Department");
       const localArea = index("Local Area");
       const adultGroup = index("Adult Group");
       const headers = ["Role", "Last Name", "First Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Cell Leader Name", "Ministry", "Cell Group Role", "Adult Group"];
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
         "",
         "",
         row[localArea] || "",
-        row[department] || "",
+        normalizeDepartment(row[department] || "") || row[department] || "",
         row[cellGroupName] || "",
         "",
         row[cellGroupRole] || "",
@@ -38,7 +39,15 @@ export async function GET(request: Request) {
       ]);
       return NextResponse.json({ ok: true, spreadsheetId: result.spreadsheetId, range: result.range, rows: [headers, ...rows] });
     }
-    return NextResponse.json({ ok: true, ...result });
+    const rows = result.rows.map((row, rowIndex) => {
+      if (rowIndex === 0 || department < 0) return row;
+      const normalized = normalizeDepartment(row[department] || "");
+      if (!normalized) return row;
+      const normalizedRow = [...row];
+      normalizedRow[department] = normalized;
+      return normalizedRow;
+    });
+    return NextResponse.json({ ok: true, ...result, rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load attendees from Google Sheets.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
@@ -60,7 +69,8 @@ export async function POST(request: Request) {
     const age = body.age?.trim() || "";
     const address = body.address?.trim() || "";
     const localArea = body.localArea?.trim() || "";
-    const department = body.department?.trim() || "";
+    const rawDepartment = body.department?.trim() || "";
+    const department = normalizeDepartment(rawDepartment) || rawDepartment;
     const adultGroup = body.adultGroup?.trim() || "";
     const middleInitial = typeof body.middleInitial === "string" ? body.middleInitial.trim() : "";
     let cellGroup = body.cellGroup?.trim() || "";
@@ -75,8 +85,7 @@ export async function POST(request: Request) {
     if (!roles.includes(role)) return NextResponse.json({ ok: false, error: "Choose a valid user role." }, { status: 400 });
     const numericAge = Number(age);
     if (age && (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120)) return NextResponse.json({ ok: false, error: "Age must be between 1 and 120 when provided." }, { status: 400 });
-    const departments = ["Adult", "Youth", "Young Professional", "Kids"];
-    if (department && !departments.includes(department)) return NextResponse.json({ ok: false, error: "Choose a valid department." }, { status: 400 });
+    if (department && !DEPARTMENT_OPTIONS.some((option) => option === department)) return NextResponse.json({ ok: false, error: "Choose a valid department." }, { status: 400 });
     if (adultGroup && (!['Mens', 'Womens'].includes(adultGroup) || department !== "Adult")) return NextResponse.json({ ok: false, error: "Adult group must be Mens or Womens and can only be set for the Adult department." }, { status: 400 });
     const email = typeof body.email === "string" ? body.email.trim() : "";
     if (role !== "Church Member" && !email) return NextResponse.json({ ok: false, error: "Email is required for accounts with system access." }, { status: 400 });

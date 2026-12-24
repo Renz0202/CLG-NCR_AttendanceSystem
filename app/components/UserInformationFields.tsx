@@ -2,9 +2,10 @@
 
 import type { Dispatch, SetStateAction } from "react";
 import { useId } from "react";
+import { DEPARTMENT_OPTIONS, type Department } from "../../lib/departments";
 
 export type UserInformationRole = "Superadmin" | "Ushering Head" | "Ushering Assistant Head" | "Usherette" | "Church Member";
-export type UserInformationDepartment = "Adult" | "Youth" | "Young Professional" | "Kids";
+export type UserInformationDepartment = Department;
 export type UserInformationAdultGroup = "Mens" | "Womens" | "";
 export type UserInformationCellGroupRole = "Cellgroup Leader" | "Cellgroup Member" | "N/A";
 
@@ -41,7 +42,7 @@ type Props = {
   onCustomMinistryChange: (custom: boolean) => void;
 };
 
-const departmentOptions: UserInformationDepartment[] = ["Adult", "Youth", "Young Professional", "Kids"];
+const departmentOptions: UserInformationDepartment[] = [...DEPARTMENT_OPTIONS];
 const adultGroupOptions: Exclude<UserInformationAdultGroup, "">[] = ["Mens", "Womens"];
 const cellGroupRoleOptions: UserInformationCellGroupRole[] = ["Cellgroup Leader", "Cellgroup Member", "N/A"];
 const usheringMinistry = "Ushering Ministry";

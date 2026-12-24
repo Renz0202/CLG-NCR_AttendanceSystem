@@ -4,10 +4,11 @@ import { isAccountRole, type AccountRole } from "../../../../lib/auth";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
 import { deleteActionToken, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, listAuthUsers, saveAuthUser } from "../../../../lib/auth-store";
 import { isEmailDeliveryConfigured, sendPasswordActionEmail } from "../../../../lib/auth-email";
+import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../../../../lib/departments";
 
 export const runtime = "nodejs";
 
-const validDepartments = ["Adult", "Youth", "Young Professional", "Kids"];
+const validDepartments: readonly string[] = DEPARTMENT_OPTIONS;
 const validAdultGroups = ["Mens", "Womens"];
 const usheringMinistry = "Ushering Ministry";
 
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
         hasAccount: Boolean(authUser && authUser.role !== "Church Member"),
         name: toManagedUserName(record.firstName, record.middleInitial, record.lastName),
         ...record,
+        department: normalizeDepartment(record.department) || record.department,
         email,
         role,
         status: getStatus(authUser, role)
@@ -172,7 +174,8 @@ export async function POST(request: Request) {
     const age = body.age?.trim() || "";
     const address = body.address?.trim() || "";
     const localArea = body.localArea?.trim() || "";
-    const department = body.department?.trim() || "";
+    const rawDepartment = body.department?.trim() || "";
+    const department = normalizeDepartment(rawDepartment) || rawDepartment;
     const adultGroup = body.adultGroup?.trim() || "";
     const contactNumber = body.contactNumber?.trim() || "";
     const isFirstTimer = body.isFirstTimer === true || ["yes", "true", "1", "y"].includes(String(body.isFirstTimer || "").trim().toLowerCase());
