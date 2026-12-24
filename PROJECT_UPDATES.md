@@ -185,6 +185,14 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 - Preview sheet reads skip automatic header preparation. Actual role authorization still requires signing in with that role.
 - The duplicate topbar preview controls were removed. Role changes and exit are available through the profile dropdown.
 
+## Manage Users search and filters
+
+- Search the user list by name, email, role, department, local area, cellgroup, ministry, or contact number. Search supports case and accent differences.
+- Filter by role, account status, department, and local area. Clear filters resets the list and pagination.
+- Pagination counts the filtered results. Search, filters, and pagination also work in view-only role preview.
+- The filter controls wrap on smaller screens. Phones use a full-width search field and two filter columns, with one column on very narrow screens.
+- The production build and TypeScript checks passed for this update.
+
 ## Release notes
 
 - Dashboard tabs, Attendee Monitoring pagination, responsive layouts, and the Attendance Year features were committed and pushed to `main`.

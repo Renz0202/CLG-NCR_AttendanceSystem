@@ -105,6 +105,13 @@ type SystemUser = {
   ministry: string;
 };
 
+type UserListFilters = { search: string; role: string; status: string; department: string; localArea: string };
+const emptyUserListFilters: UserListFilters = { search: "", role: "", status: "", department: "", localArea: "" };
+
+function normalizeUserSearch(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/\s+/g, " ");
+}
+
 type DashboardMemberRole = Exclude<AccountRole, "Superadmin">;
 const dashboardRoleOrder: DashboardMemberRole[] = ["Church Member", "Usherette", "Ushering Assistant Head", "Ushering Head"];
 
@@ -314,6 +321,7 @@ export default function Home() {
   }, [loadedSystemUsers, previewRole]);
   const [usersPage, setUsersPage] = useState(1);
   const [usersPageSize, setUsersPageSize] = useState(10);
+  const [userListFilters, setUserListFilters] = useState<UserListFilters>(emptyUserListFilters);
   const [showAddUser, setShowAddUser] = useState(false);
   const [usersLoadState, setUsersLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [usersError, setUsersError] = useState("");
@@ -551,9 +559,25 @@ export default function Home() {
   const selectedEntryEvent = events.find((event) => event.name === entryService);
   const selectedWeeklyEventDayMismatch = Boolean(selectedEntryEvent?.eventType === "weekly" && (!selectedEntryEvent.recurrenceDay || selectedEntryEvent.recurrenceDay !== weekdayForDate(clockNow)));
   const selectedActivityDateMismatch = Boolean(selectedEntryEvent?.eventType === "activity" && selectedEntryEvent.activityDate !== todayDateInput(clockNow));
-  const usersPageCount = Math.max(1, Math.ceil(systemUsers.length / usersPageSize));
+  const filteredSystemUsers = useMemo(() => {
+    const terms = normalizeUserSearch(userListFilters.search).split(" ").filter(Boolean);
+    return systemUsers.filter((user) => {
+      if (userListFilters.role && user.role !== userListFilters.role) return false;
+      if (userListFilters.status && user.status !== userListFilters.status) return false;
+      if (userListFilters.department && user.department !== userListFilters.department) return false;
+      if (userListFilters.localArea && user.localArea !== userListFilters.localArea) return false;
+      const searchable = normalizeUserSearch([user.name, user.firstName, user.middleInitial, user.lastName, user.email, user.role, user.department, user.adultGroup, user.localArea, user.cellGroup, user.ministry, user.contactNumber].join(" "));
+      return terms.every((term) => searchable.includes(term));
+    });
+  }, [systemUsers, userListFilters]);
+  const userFilterOptions = useMemo(() => {
+    const values = (key: "role" | "status" | "department" | "localArea") => [...new Set(systemUsers.map((user) => user[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return { role: values("role"), status: values("status"), department: values("department"), localArea: values("localArea") };
+  }, [systemUsers]);
+  const hasUserListFilters = Object.values(userListFilters).some((value) => Boolean(value.trim()));
+  const usersPageCount = Math.max(1, Math.ceil(filteredSystemUsers.length / usersPageSize));
   const usersPageOffset = (usersPage - 1) * usersPageSize;
-  const paginatedUsers = useMemo(() => systemUsers.slice(usersPageOffset, usersPageOffset + usersPageSize), [systemUsers, usersPageOffset, usersPageSize]);
+  const paginatedUsers = useMemo(() => filteredSystemUsers.slice(usersPageOffset, usersPageOffset + usersPageSize), [filteredSystemUsers, usersPageOffset, usersPageSize]);
 
   useEffect(() => {
     if (usersPage > usersPageCount) setUsersPage(usersPageCount);
@@ -1301,6 +1325,7 @@ export default function Home() {
     setShowRolePreview(false);
     setShowProfileMenu(false);
     setShowNotifications(false);
+    clearUserListFilters();
     setPreviewRole(role);
     navigateToView(views.includes(view) ? view : views[0]);
   }
@@ -1315,12 +1340,23 @@ export default function Home() {
     setPreviewRole(null);
     setShowProfileMenu(false);
     setShowRolePreview(false);
+    clearUserListFilters();
   }
 
   function blockPreviewInteraction(event: React.SyntheticEvent) {
-    if (event.target instanceof Element && event.target.closest(".dashboard-tab")) return;
+    if (event.target instanceof Element && event.target.closest(".dashboard-tab, [data-preview-navigation]")) return;
     event.preventDefault();
     event.stopPropagation();
+  }
+
+  function updateUserListFilter(key: keyof UserListFilters, value: string) {
+    setUserListFilters((current) => ({ ...current, [key]: value }));
+    setUsersPage(1);
+  }
+
+  function clearUserListFilters() {
+    setUserListFilters(emptyUserListFilters);
+    setUsersPage(1);
   }
 
   function navigateToView(view: string) {
@@ -1476,8 +1512,19 @@ export default function Home() {
               {usersLoadState === "loading" && <div className="empty-list-alert" role="status">Loading users…</div>}
               {usersLoadState === "loaded" && systemUsers.length === 0 && <div className="empty-list-alert" role="status">No users found.</div>}
               {usersLoadState === "loaded" && systemUsers.length > 0 && <>
+                <div className="manage-user-filters" data-preview-navigation>
+                  <label className="manage-user-search">Search users<input type="search" value={userListFilters.search} onChange={(event) => updateUserListFilter("search", event.target.value)} placeholder="Name, email, role, or location" /></label>
+                  {([ ["role", "Role"], ["status", "Status"], ["department", "Department"], ["localArea", "Local area"] ] as const).map(([key, label]) => <label key={key}>{label}
+                    <select value={userListFilters[key]} onChange={(event) => updateUserListFilter(key, event.target.value)}>
+                      <option value="">All {label.toLowerCase()}</option>
+                      {userFilterOptions[key].map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </label>)}
+                  <button type="button" className="button secondary" disabled={!hasUserListFilters} onClick={clearUserListFilters}>Clear filters</button>
+                </div>
                 <div className="users-toolbar"><strong>{systemUsers.length} user{systemUsers.length === 1 ? "" : "s"}</strong><span className="protected-account-note">Superadmin accounts are protected from changes and deletion.</span><button type="button" className="text-button" onClick={() => void refreshManagedUsers()}>Refresh list</button></div>
-              <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong></div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{user.hasAccount && user.email && user.status === "Pending verification" && canResendVerification(accountRole, user.role) && <button type="button" className="text-button" disabled={Boolean(resendingVerificationId)} onClick={() => void resendVerification(user)}>{resendingVerificationId === user.id ? "Sending…" : "Resend verification"}</button>}{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination"><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, systemUsers.length)} of {systemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div>
+              {filteredSystemUsers.length === 0 ? <div className="empty-list-alert" role="status">No users match your filters.</div> : <>
+              <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong></div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{user.hasAccount && user.email && user.status === "Pending verification" && canResendVerification(accountRole, user.role) && <button type="button" className="text-button" disabled={Boolean(resendingVerificationId)} onClick={() => void resendVerification(user)}>{resendingVerificationId === user.id ? "Sending…" : "Resend verification"}</button>}{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination" data-preview-navigation><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, filteredSystemUsers.length)} of {filteredSystemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div></>}
               </>}
               {pendingDeleteUser && <div className="inline-confirm-row"><span>Delete {pendingDeleteUser.name || pendingDeleteUser.email}? Attendance history will be kept.</span><button type="button" className="button secondary" disabled={savingUser} onClick={() => setPendingDeleteUser(null)}>Cancel</button><button type="button" className="button primary" disabled={savingUser} onClick={deleteManagedUser}>{savingUser ? "Deleting…" : "Confirm delete"}</button></div>}
               {editingUser && <section className="inline-editor-panel"><div className="module-card-heading"><h2>Edit user</h2><p>Update {editingUser.name || editingUser.email || "this user"}.</p></div><form onSubmit={updateManagedUser}><UserInformationFields value={editingUserDraft} onChange={setEditingUserDraft} roleOptions={accountRole === "Ushering Assistant Head" ? [editingUser.role] : getAssignableAccountRoles(accountRole)} roleDisabled={accountRole === "Ushering Assistant Head"} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name, cellGroup }) => ({ id, name, cellGroup }))} inviterOptions={systemUsers.filter((user) => user.id !== editingUser.id && user.name.trim()).map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={editingMinistryCustom} onCustomMinistryChange={setEditingMinistryCustom} /><div className="module-actions"><button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Save changes"}</button></div></form></section>}
