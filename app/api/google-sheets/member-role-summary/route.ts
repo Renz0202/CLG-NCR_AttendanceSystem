@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ACCOUNT_ROLES, type AccountRole } from "../../../../lib/auth";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
-import { readAttendeesSheet } from "../../../../lib/google-sheets";
+import { listUserInformationRecords } from "../../../../lib/google-sheets";
+import { listAuthUsers } from "../../../../lib/auth-store";
 
 export const runtime = "nodejs";
 
@@ -12,26 +13,23 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await readAttendeesSheet();
-    const rows = result.rows || [];
-    const normalizeHeader = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-    const headers = (rows[0] || []).map(normalizeHeader);
-    const roleIndex = headers.indexOf("role");
-    const firstNameIndex = headers.findIndex((header) => header === "first name" || header === "firstname");
-    const lastNameIndex = headers.findIndex((header) => header === "last name" || header === "lastname");
+    const [authUsers, sheetUsers] = await Promise.all([listAuthUsers(), listUserInformationRecords()]);
+    const viewerEmail = (request.headers.get("x-clg-account-email") || "").trim().toLowerCase();
+    const authByEmail = new Map(authUsers.map((user) => [user.email.toLowerCase(), user]));
+    const matchedEmails = new Set<string>();
     const counts = Object.fromEntries(ACCOUNT_ROLES.map((role) => [role, 0])) as Record<AccountRole, number>;
 
-    rows.slice(1).forEach((row) => {
-      const hasNameColumns = firstNameIndex >= 0 || lastNameIndex >= 0;
-      const hasName = hasNameColumns
-        ? Boolean((firstNameIndex >= 0 ? row[firstNameIndex] : "")?.trim() || (lastNameIndex >= 0 ? row[lastNameIndex] : "")?.trim())
-        : row.some((cell) => cell.trim());
-      if (!hasName) return;
-
-      const rawRole = roleIndex >= 0 ? row[roleIndex]?.trim().toLowerCase() : "";
-      const role = ACCOUNT_ROLES.find((option) => option.toLowerCase() === rawRole) || "Church Member";
-      counts[role] += 1;
+    sheetUsers.forEach((record) => {
+      const authUser = record.email ? authByEmail.get(record.email.toLowerCase()) : undefined;
+      if (authUser) matchedEmails.add(authUser.email.toLowerCase());
+      counts[authUser?.role || record.role] += 1;
     });
+
+    authUsers.forEach((user) => {
+      if (!matchedEmails.has(user.email.toLowerCase())) counts[user.role] += 1;
+    });
+
+    if (accountRole === "Superadmin" && viewerEmail && !authByEmail.has(viewerEmail)) counts.Superadmin += 1;
 
     return NextResponse.json({ ok: true, counts, total: Object.values(counts).reduce((sum, count) => sum + count, 0) });
   } catch (error) {
