@@ -14,22 +14,13 @@ export async function GET(request: Request) {
 
   try {
     const [authUsers, sheetUsers] = await Promise.all([listAuthUsers(), listUserInformationRecords()]);
-    const viewerEmail = (request.headers.get("x-clg-account-email") || "").trim().toLowerCase();
     const authByEmail = new Map(authUsers.map((user) => [user.email.toLowerCase(), user]));
-    const matchedEmails = new Set<string>();
     const counts = Object.fromEntries(ACCOUNT_ROLES.map((role) => [role, 0])) as Record<AccountRole, number>;
 
     sheetUsers.forEach((record) => {
       const authUser = record.email ? authByEmail.get(record.email.toLowerCase()) : undefined;
-      if (authUser) matchedEmails.add(authUser.email.toLowerCase());
       counts[authUser?.role || record.role] += 1;
     });
-
-    authUsers.forEach((user) => {
-      if (!matchedEmails.has(user.email.toLowerCase())) counts[user.role] += 1;
-    });
-
-    if (accountRole === "Superadmin" && viewerEmail && !authByEmail.has(viewerEmail)) counts.Superadmin += 1;
 
     return NextResponse.json({ ok: true, counts, total: Object.values(counts).reduce((sum, count) => sum + count, 0) });
   } catch (error) {
