@@ -723,29 +723,29 @@ td { padding: 17px 22px; }
 :root[data-theme="dark"] .status.not-marked { color: #d0d0d0; background: #303030; }
 :root[data-theme="dark"] .empty-state,
 :root[data-theme="dark"] .entry-empty { color: #b6b6b6; }
-:root[data-theme="dark"] .sidebar { background: #fff; border-right: 1px solid #e5e7eb; color: #202124; }
+:root[data-theme="dark"] .sidebar { background: #171717; border-right: 1px solid #393939; color: #ededed; box-shadow: 16px 0 40px #0003; }
 :root[data-theme="dark"] .brand-name,
 :root[data-theme="dark"] .event-card strong,
-:root[data-theme="dark"] .profile-card strong { color: #202124; }
+:root[data-theme="dark"] .profile-card strong { color: #ededed; }
 :root[data-theme="dark"] .brand-subtitle,
 :root[data-theme="dark"] .event-card span,
 :root[data-theme="dark"] .profile-card span,
 :root[data-theme="dark"] .profile-card .more,
-:root[data-theme="dark"] .workspace-label { color: #737b84; }
-:root[data-theme="dark"] .nav-item { color: #4c5661; }
+:root[data-theme="dark"] .workspace-label { color: #969696; }
+:root[data-theme="dark"] .nav-item { color: #c2c2c2; }
 :root[data-theme="dark"] .nav-icon,
-:root[data-theme="dark"] .profile-dropdown button span { color: #416dc1; }
+:root[data-theme="dark"] .profile-dropdown button span { color: #8aabff; }
 :root[data-theme="dark"] .nav-item.active,
-:root[data-theme="dark"] .nav-item:hover { background: #edf2fc; color: #24467d; }
+:root[data-theme="dark"] .nav-item:hover { background: #292929; color: #fff; }
 :root[data-theme="dark"] .nav-item.active .nav-icon,
-:root[data-theme="dark"] .nav-item:hover .nav-icon { color: #315ca8; }
-:root[data-theme="dark"] .profile-card { border-color: #e5e7eb; }
-:root[data-theme="dark"] .profile-dropdown { background: #fff; border-color: #dfe5ed; box-shadow: 0 8px 22px #1722351a; }
+:root[data-theme="dark"] .nav-item:hover .nav-icon { color: #8aabff; }
+:root[data-theme="dark"] .profile-card { border-color: #393939; }
+:root[data-theme="dark"] .profile-dropdown { background: #171717; border-color: #393939; box-shadow: 0 8px 22px #0006; }
 :root[data-theme="dark"] .profile-dropdown button,
-:root[data-theme="dark"] .profile-dropdown .install-app-button-menu { color: #41516a; }
+:root[data-theme="dark"] .profile-dropdown .install-app-button-menu { color: #dedede; }
 :root[data-theme="dark"] .profile-dropdown button:hover,
-:root[data-theme="dark"] .profile-dropdown .install-app-button-menu:hover { background: #edf2fa; color: #233754; }
-:root[data-theme="dark"] .profile-dropdown .profile-menu-divider { background: #e2e7ef; }
+:root[data-theme="dark"] .profile-dropdown .install-app-button-menu:hover { background: #292929; color: #fff; }
+:root[data-theme="dark"] .profile-dropdown .profile-menu-divider { background: #393939; }
 :root[data-theme="dark"] .notification-popover-heading button { color: #dedede; }
 :root[data-theme="dark"] .login-shell { background: #242424; color: var(--ink); }
 :root[data-theme="dark"] .login-panel { background: #242424; }
@@ -768,3 +768,9 @@ td { padding: 17px 22px; }
 :root[data-theme="dark"] .driver-popover.clg-tour-popover .driver-popover-arrow-side-bottom { border-bottom-color: #171717; }
 :root[data-theme="dark"] .driver-popover.clg-tour-popover .driver-popover-arrow-side-left { border-left-color: #171717; }
 :root[data-theme="dark"] .driver-popover.clg-tour-popover .driver-popover-arrow-side-right { border-right-color: #171717; }
+
+/* Keep the account label and email inside the sidebar at narrow widths. */
+.profile-card > div:nth-child(2) { min-width: 0; flex: 1 1 auto; }
+.profile-card > div:nth-child(2) strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-card > div:nth-child(2) span { overflow-wrap: anywhere; line-height: 1.35; }
+.profile-card .more { flex: 0 0 auto; margin-left: 0; }

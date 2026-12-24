@@ -15,11 +15,12 @@ export async function GET(request: Request) {
   try {
     const [authUsers, sheetUsers] = await Promise.all([listAuthUsers(), listUserInformationRecords()]);
     const authByEmail = new Map(authUsers.map((user) => [user.email.toLowerCase(), user]));
-    const counts = Object.fromEntries(ACCOUNT_ROLES.map((role) => [role, 0])) as Record<AccountRole, number>;
+    const counts = Object.fromEntries(ACCOUNT_ROLES.filter((role) => role !== "Superadmin").map((role) => [role, 0])) as Record<Exclude<AccountRole, "Superadmin">, number>;
 
     sheetUsers.forEach((record) => {
       const authUser = record.email ? authByEmail.get(record.email.toLowerCase()) : undefined;
-      counts[authUser?.role || record.role] += 1;
+      const role = authUser?.role || record.role;
+      if (role !== "Superadmin") counts[role] += 1;
     });
 
     return NextResponse.json({ ok: true, counts, total: Object.values(counts).reduce((sum, count) => sum + count, 0) });

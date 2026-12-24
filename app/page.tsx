@@ -104,7 +104,8 @@ type SystemUser = {
   ministry: string;
 };
 
-const dashboardRoleOrder: AccountRole[] = ["Church Member", "Usherette", "Ushering Assistant Head", "Ushering Head", "Superadmin"];
+type DashboardMemberRole = Exclude<AccountRole, "Superadmin">;
+const dashboardRoleOrder: DashboardMemberRole[] = ["Church Member", "Usherette", "Ushering Assistant Head", "Ushering Head"];
 
 type UserImportRow = {
   rowNumber: number;
@@ -257,7 +258,7 @@ export default function Home() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [attendees, setAttendees] = useState<Attendee[]>(initialAttendees);
-  const [memberRoleCounts, setMemberRoleCounts] = useState<Record<AccountRole, number> | null>(null);
+  const [memberRoleCounts, setMemberRoleCounts] = useState<Record<DashboardMemberRole, number> | null>(null);
   const [memberRoleSummaryLoadState, setMemberRoleSummaryLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [attendanceRefreshVersion, setAttendanceRefreshVersion] = useState(0);
   const [events, setEvents] = useState<ChurchEvent[]>([]);
@@ -733,7 +734,7 @@ export default function Home() {
     setMemberRoleSummaryLoadState("loading");
     try {
       const response = await fetchWithTimeout("/api/google-sheets/member-role-summary");
-      const result = await response.json() as { counts?: Record<AccountRole, number>; error?: string };
+      const result = await response.json() as { counts?: Record<DashboardMemberRole, number>; error?: string };
       if (!response.ok || !result.counts) throw new Error(result.error || "Could not load member role totals.");
       setMemberRoleCounts(result.counts);
       setMemberRoleSummaryLoadState("loaded");
