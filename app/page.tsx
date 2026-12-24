@@ -104,6 +104,8 @@ type SystemUser = {
   ministry: string;
 };
 
+const dashboardRoleOrder: AccountRole[] = ["Church Member", "Usherette", "Ushering Assistant Head", "Ushering Head", "Superadmin"];
+
 type UserImportRow = {
   rowNumber: number;
   user: PersonalInformation;
@@ -255,6 +257,8 @@ export default function Home() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [attendees, setAttendees] = useState<Attendee[]>(initialAttendees);
+  const [memberRoleCounts, setMemberRoleCounts] = useState<Record<AccountRole, number> | null>(null);
+  const [memberRoleSummaryLoadState, setMemberRoleSummaryLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [attendanceRefreshVersion, setAttendanceRefreshVersion] = useState(0);
   const [events, setEvents] = useState<ChurchEvent[]>([]);
   const [eventsLoadState, setEventsLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
@@ -452,6 +456,7 @@ export default function Home() {
     const absent = rows.filter((record) => record.status === "Absent").length;
     return { present, late, absent, total: present + late + absent };
   }, [attendanceRecords, serviceFilter]);
+  const memberRoleTotal = memberRoleCounts ? Object.values(memberRoleCounts).reduce((sum, count) => sum + count, 0) : 0;
   const firstTimersToday = useMemo(() => {
     const rows = new Map<string, ReportAttendanceRecord>();
     attendanceRecords.forEach((record) => {
@@ -724,6 +729,20 @@ export default function Home() {
     }
   }
 
+  async function refreshMemberRoleSummary() {
+    setMemberRoleSummaryLoadState("loading");
+    try {
+      const response = await fetchWithTimeout("/api/google-sheets/member-role-summary");
+      const result = await response.json() as { counts?: Record<AccountRole, number>; error?: string };
+      if (!response.ok || !result.counts) throw new Error(result.error || "Could not load member role totals.");
+      setMemberRoleCounts(result.counts);
+      setMemberRoleSummaryLoadState("loaded");
+    } catch {
+      setMemberRoleCounts(null);
+      setMemberRoleSummaryLoadState("unavailable");
+    }
+  }
+
   function downloadUserImportTemplate() {
     const availableRoles = getAssignableAccountRoles(accountRole);
     const blob = createUserImportWorkbook({
@@ -957,6 +976,7 @@ export default function Home() {
   }
 
   async function refreshAttendeeRoster() {
+    void refreshMemberRoleSummary();
     try {
       const response = await fetch("/api/google-sheets/attendees");
       if (!response.ok) throw new Error("Attendee roster could not be loaded.");
@@ -1306,6 +1326,7 @@ export default function Home() {
           {activeView === "Dashboard" && accountRole !== "Usherette" && <>
             <div className="page-heading"><div><div className="eyebrow">Dashboard</div><h1>{getGreeting(clockNow)}, {accountRole === "Superadmin" ? "Superadmin" : accountRole || "User"}</h1><p>{getTodayLabel()} <span className="separator">•</span> Here is your attendance overview.</p></div><div className="heading-actions"><select className="service-filter" value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)} aria-label="Filter by event"><option value="">All events</option>{events.map((event) => <option key={event.id} value={event.name}>{event.name}</option>)}</select></div></div>
             <div className="metric-grid"><div className="metric-card"><div className="metric-top"><span className="metric-label">Attendees today</span><span className="metric-icon blue">♙</span></div><div className="metric-value">{counts.total}</div><div className="metric-note">{counts.total ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Present today</span><span className="metric-icon green">✓</span></div><div className="metric-value">{counts.present}</div><div className="metric-note">{counts.present ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Late today</span><span className="metric-icon orange">◷</span></div><div className="metric-value">{counts.late}</div><div className="metric-note warning">{counts.late ? "Needs follow-up" : "No late records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Absent today</span><span className="metric-icon red">×</span></div><div className="metric-value">{counts.absent}</div><div className="metric-note">{counts.absent ? "Recorded today" : "No absent records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">First timers today</span><span className="metric-icon blue">✦</span></div><div className="metric-value">{firstTimersToday.length}</div><div className="metric-note">{firstTimersToday.length ? "First-time attendees" : "No first timers recorded yet"}</div></div></div>
+            <section className="role-breakdown-section" aria-labelledby="role-breakdown-title"><div className="section-row role-breakdown-heading"><div><h2 id="role-breakdown-title">Church members by role</h2><p className="section-description">Total people in the User Information roster, including system roles.</p></div><div className="role-breakdown-total" aria-live="polite">{memberRoleSummaryLoadState === "loaded" ? `${memberRoleTotal} total` : memberRoleSummaryLoadState === "loading" ? "Loading…" : "Roster unavailable"}</div></div><div className="role-count-grid">{dashboardRoleOrder.map((role) => <div className="role-count-card" key={role}><span>{role}</span><strong>{memberRoleCounts ? memberRoleCounts[role] ?? 0 : "—"}</strong></div>)}</div></section>
             <div className="section-row"><div><h2>Attendance overview</h2><p className="section-description">Monitor attendance activity for today.</p></div><div className="date-pill">▣ &nbsp; Today <span>⌄</span></div></div>
             <div className="overview-grid"><RecentEventAttendance eventFilter={serviceFilter} refreshVersion={attendanceRefreshVersion} /><div className="breakdown-card"><div className="card-heading"><div><h3>Today&apos;s breakdown</h3><p>Attendance status</p></div><span className="card-menu">•••</span></div><div className="donut-wrap"><div className="donut" style={{ background: counts.total ? `conic-gradient(#4f9b76 0 ${counts.present / counts.total * 100}%, #d99749 ${counts.present / counts.total * 100}% ${(counts.present + counts.late) / counts.total * 100}%, #d95b62 ${(counts.present + counts.late) / counts.total * 100}% 100%)` : "conic-gradient(#edf0f4 0 100%)" }}><div><strong>{counts.total ? `${Math.round((counts.present / counts.total) * 100)}%` : "—"}</strong><span>{counts.total ? "present" : "no records"}</span></div></div><div className="legend"><div><i className="dot present"></i><span>Present</span><strong>{counts.present}</strong></div><div><i className="dot late"></i><span>Late</span><strong>{counts.late}</strong></div><div><i className="dot absent"></i><span>Absent</span><strong>{counts.absent}</strong></div></div></div></div></div>
             <div className="table-section" id="attendee-monitoring"><div className="section-row table-heading"><div><h2>Attendee monitoring</h2><p className="section-description">Read-only attendance overview by event.</p></div></div><div className="filters"><div className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by attendee name..." /></div><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as AttendanceStatus | "All statuses")} aria-label="Filter by status">{statusOptions.map((option) => <option key={option}>{option}</option>)}</select></div><div className="table-wrap"><table><thead><tr><th>Attendee</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Status</th><th>Time in</th></tr></thead><tbody>{filteredAttendees.map((person) => <tr key={person.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(person.name)}</div><div><strong>{person.name}</strong><span>{person.cellGroupRole === "N/A" ? "Not in a cellgroup" : `${person.cellGroupRole || "Cellgroup Member"} · ${person.cellGroup || "No group name"}`}</span></div></div></td><td>{person.department || "—"}</td><td>{person.localArea || "—"}</td><td>{person.cellGroupRole === "N/A" ? "N/A" : person.cellGroup || "—"}</td><td><span className={`status ${person.status.toLowerCase().replace(" ", "-")}`}><i></i>{person.status}</span></td><td className="time-cell">{person.time}</td></tr>)}</tbody></table>{filteredAttendees.length === 0 && <div className="empty-state">No attendees match your search.</div>}</div></div>
