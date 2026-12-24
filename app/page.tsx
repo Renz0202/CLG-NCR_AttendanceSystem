@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import clgLogo from "../asset/img/CLG LOGO NCR copy.png";
 import RecentEventAttendance from "./components/RecentEventAttendance";
@@ -49,6 +49,9 @@ function getAccessibleViews(role: AccountRole): string[] {
     ? [...views, "Manage Users", "Manage Events"]
     : views;
 }
+
+const previewRoles = ["Ushering Head", "Ushering Assistant Head", "Usherette"] as const;
+type PreviewRole = (typeof previewRoles)[number];
 
 function getLastModuleStorageKey(email: string) {
   return `clg-ncr-last-module:${email.trim().toLowerCase()}`;
@@ -251,7 +254,12 @@ function initials(name: string) {
 export default function Home() {
   const router = useRouter();
   const [isReady, setIsReady] = useState(false);
-  const [accountRole, setAccountRole] = useState<AccountRole | null>(null);
+  const [signedInRole, setAccountRole] = useState<AccountRole | null>(null);
+  const [previewRole, setPreviewRole] = useState<PreviewRole | null>(null);
+  const [showRolePreview, setShowRolePreview] = useState(false);
+  const [previewRoleDraft, setPreviewRoleDraft] = useState<PreviewRole>("Ushering Head");
+  const previewReturn = useRef<{ view: string; tab: "Overview" | "Attendee Monitoring" } | null>(null);
+  const accountRole = previewRole || signedInRole;
   const [accountEmail, setAccountEmail] = useState("");
   const [canManageSettings, setCanManageSettings] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -296,7 +304,14 @@ export default function Home() {
   const [entryService, setEntryService] = useState("");
   const [clockNow, setClockNow] = useState(() => new Date());
   const [savingAttendance, setSavingAttendance] = useState(false);
-  const [systemUsers, setSystemUsers] = useState<SystemUser[]>([]);
+  const [loadedSystemUsers, setSystemUsers] = useState<SystemUser[]>([]);
+  const systemUsers = useMemo(() => {
+    if (!previewRole) return loadedSystemUsers;
+    const roles: AccountRole[] = previewRole === "Ushering Head"
+      ? ["Church Member", "Usherette", "Ushering Assistant Head"]
+      : previewRole === "Ushering Assistant Head" ? ["Church Member", "Usherette"] : [];
+    return loadedSystemUsers.filter((user) => roles.includes(user.role));
+  }, [loadedSystemUsers, previewRole]);
   const [usersPage, setUsersPage] = useState(1);
   const [usersPageSize, setUsersPageSize] = useState(10);
   const [showAddUser, setShowAddUser] = useState(false);
@@ -359,9 +374,9 @@ export default function Home() {
   }, [router]);
 
   useEffect(() => {
-    if (!accountEmail || !accountRole || !getAccessibleViews(accountRole).includes(activeView)) return;
+    if (previewRole || !accountEmail || !accountRole || !getAccessibleViews(accountRole).includes(activeView)) return;
     window.localStorage.setItem(getLastModuleStorageKey(accountEmail), activeView);
-  }, [activeView, accountEmail, accountRole]);
+  }, [activeView, accountEmail, accountRole, previewRole]);
 
   async function loadAttendanceYears() {
     setAttendanceYearsError("");
@@ -411,13 +426,20 @@ export default function Home() {
   useEffect(() => {
     if (activeView !== "Manage Users") return;
     void refreshManagedUsers();
-  }, [activeView]);
+  }, [activeView, previewRole]);
 
   useEffect(() => {
     let active = true;
+    if (previewRole === "Usherette") {
+      setAttendanceRecords([]);
+      setReportsLoadState("loaded");
+      return;
+    }
     setReportsLoadState("loading");
-    const yearQuery = activeView === "Reports" && reportYearId ? `?yearId=${encodeURIComponent(reportYearId)}` : "";
-    fetch(`/api/google-sheets/attendance${yearQuery}`, { cache: "no-store" })
+    const params = new URLSearchParams();
+    if (activeView === "Reports" && reportYearId) params.set("yearId", reportYearId);
+    if (previewRole) params.set("readOnly", "1");
+    fetch(`/api/google-sheets/attendance${params.size ? `?${params}` : ""}`, { cache: "no-store" })
       .then(async (response) => {
         const result = await response.json() as { rows?: string[][]; error?: string };
         if (!response.ok) throw new Error(result.error || "Could not load attendance reports.");
@@ -434,7 +456,7 @@ export default function Home() {
         setReportsLoadState("unavailable");
       });
     return () => { active = false; };
-  }, [attendanceRefreshVersion, activeView, reportYearId]);
+  }, [attendanceRefreshVersion, activeView, reportYearId, previewRole]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockNow(new Date()), 1000);
@@ -747,7 +769,7 @@ export default function Home() {
     setUsersLoadState("loading");
     setUsersError("");
     try {
-      const response = await fetchWithTimeout("/api/google-sheets/accounts");
+      const response = await fetchWithTimeout(`/api/google-sheets/accounts${previewRole ? "?readOnly=1" : ""}`);
       const result = await response.json() as { users?: SystemUser[]; error?: string };
       if (!response.ok) throw new Error(result.error || "Could not load users.");
       setSystemUsers(result.users || []);
@@ -1264,6 +1286,43 @@ export default function Home() {
     });
   }
 
+  function openRolePreview() {
+    if (signedInRole !== "Superadmin") return;
+    const role = previewRole || "Ushering Head";
+    setPreviewRoleDraft(role);
+    setShowProfileMenu(false);
+    setShowRolePreview(true);
+  }
+
+  function enterRolePreview(role: PreviewRole, view: string) {
+    if (signedInRole !== "Superadmin") return;
+    const views = getAccessibleViews(role);
+    if (!previewReturn.current) previewReturn.current = { view: activeView, tab: dashboardTab };
+    setShowRolePreview(false);
+    setShowProfileMenu(false);
+    setShowNotifications(false);
+    setPreviewRole(role);
+    navigateToView(views.includes(view) ? view : views[0]);
+  }
+
+  function exitRolePreview() {
+    const previous = previewReturn.current;
+    if (previous) {
+      setActiveView(previous.view);
+      setDashboardTab(previous.tab);
+    }
+    previewReturn.current = null;
+    setPreviewRole(null);
+    setShowProfileMenu(false);
+    setShowRolePreview(false);
+  }
+
+  function blockPreviewInteraction(event: React.SyntheticEvent) {
+    if (event.target instanceof Element && event.target.closest(".dashboard-tab")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function navigateToView(view: string) {
     setActiveView(view);
     if (view === "Attendance Entry") {
@@ -1351,16 +1410,22 @@ export default function Home() {
           <div className="profile-menu-wrap">
             <button type="button" id="tour-profile" className="profile-card" onClick={() => setShowProfileMenu((current) => !current)} aria-haspopup="menu" aria-expanded={showProfileMenu} aria-controls="account-menu">
               <div className="avatar small">{initials(accountEmail || "User")}</div>
-              <div><strong>{accountRole || "Account"}</strong><span>{accountEmail || "Account options"}</span></div>
+              <div><strong>{accountRole || "Account"}</strong><span>{previewRole ? "UI preview" : accountEmail || "Account options"}</span></div>
               <span className="more">{showProfileMenu ? "⌃" : "⌄"}</span>
             </button>
             {showProfileMenu && <div className="profile-dropdown" id="account-menu" role="menu">
+              {previewRole ? <>
+                <button type="button" role="menuitem" onClick={openRolePreview}><span>◎</span>Choose preview</button>
+                <button type="button" role="menuitem" onClick={exitRolePreview}><span>↩</span>Exit preview</button>
+              </> : <>
               <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowSettings(false); closeMobileSidebar(); setShowProfile(true); }}><span>◎</span>My profile</button>
+              {signedInRole === "Superadmin" && <button type="button" role="menuitem" onClick={openRolePreview}><span>◉</span>Preview as role</button>}
               {canManageSettings && <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowProfile(false); closeMobileSidebar(); setShowSettings(true); }}><span>⚙</span>System settings</button>}
               <button type="button" role="menuitem" onClick={() => void startUserGuide()}><span>ⓘ</span>User Guide</button>
               <InstallAppButton />
               <div className="profile-menu-divider" role="separator" />
               <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); signOut(); }}><span>↪</span>Sign out</button>
+              </>}
             </div>}
           </div>
         </div>
@@ -1369,7 +1434,13 @@ export default function Home() {
 
       <section className="content">
         <header className="topbar"><div className="topbar-leading"><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarCollapsed((current) => !current)} aria-label={sidebarCollapsed ? "Open navigation menu" : "Collapse navigation menu"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Open navigation menu" : "Collapse navigation menu"}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div className="mobile-brand">CLG-NCR</div></div><div className="topbar-actions"><div className="notification-control"><button type="button" className="icon-button notification-button" onClick={() => setShowNotifications((current) => !current)} aria-label="Notifications" aria-haspopup="dialog" aria-expanded={showNotifications} aria-controls="notification-panel" title="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>{showNotifications && <div className="notification-popover" id="notification-panel" role="dialog" aria-label="Notifications"><div className="notification-popover-heading"><strong>Notifications</strong><button type="button" aria-label="Close notifications" onClick={() => setShowNotifications(false)}>×</button></div><p>No new notifications yet.</p></div>}</div><button type="button" className="icon-button theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} aria-pressed={theme === "dark"}>{theme === "dark" ? <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg> : <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5 8.8 8.8 0 1 0 20.5 14.2Z"/></svg>}</button></div></header>
-        <div className="page-content">
+        <div className={`page-content ${previewRole ? "preview-content" : ""}`}
+          onClickCapture={previewRole ? blockPreviewInteraction : undefined}
+          onChangeCapture={previewRole ? blockPreviewInteraction : undefined}
+          onSubmitCapture={previewRole ? blockPreviewInteraction : undefined}
+          onKeyDownCapture={previewRole ? (event) => {
+            if (event.key !== "Tab" && event.target instanceof Element && event.target.closest("button, input, select, textarea, a, [contenteditable]") ) blockPreviewInteraction(event);
+          } : undefined}>
           {activeView === "Dashboard" && accountRole !== "Usherette" && <>
             <div className="page-heading"><div><div className="eyebrow">Dashboard</div><h1>{getGreeting(clockNow)}, {accountRole === "Superadmin" ? "Superadmin" : accountRole || "User"}</h1><p>{getTodayLabel()} <span className="separator">•</span> Here is your attendance overview.</p></div><div className="heading-actions"><select className="service-filter" value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)} aria-label="Filter by event"><option value="">All events</option>{events.map((event) => <option key={event.id} value={event.name}>{event.name}</option>)}</select></div></div>
             <div className="dashboard-tabs" role="group" aria-label="Dashboard sections"><button type="button" className="dashboard-tab" aria-pressed={dashboardTab === "Overview"} onClick={() => setDashboardTab("Overview")}>Overview</button><button type="button" className="dashboard-tab" aria-pressed={dashboardTab === "Attendee Monitoring"} onClick={() => setDashboardTab("Attendee Monitoring")}>Attendee Monitoring</button></div>
@@ -1377,7 +1448,7 @@ export default function Home() {
               <div className="metric-grid"><div className="metric-card"><div className="metric-top"><span className="metric-label">Attendees today</span><span className="metric-icon blue">♙</span></div><div className="metric-value">{counts.total}</div><div className="metric-note">{counts.total ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Present today</span><span className="metric-icon green">✓</span></div><div className="metric-value">{counts.present}</div><div className="metric-note">{counts.present ? "Recorded today" : "No attendance recorded yet"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Late today</span><span className="metric-icon orange">◷</span></div><div className="metric-value">{counts.late}</div><div className="metric-note warning">{counts.late ? "Needs follow-up" : "No late records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">Absent today</span><span className="metric-icon red">×</span></div><div className="metric-value">{counts.absent}</div><div className="metric-note">{counts.absent ? "Recorded today" : "No absent records"}</div></div><div className="metric-card"><div className="metric-top"><span className="metric-label">First timers today</span><span className="metric-icon blue">✦</span></div><div className="metric-value">{firstTimersToday.length}</div><div className="metric-note">{firstTimersToday.length ? "First-time attendees" : "No first timers recorded yet"}</div></div></div>
               <section className="role-breakdown-section" aria-labelledby="role-breakdown-title"><div className="section-row role-breakdown-heading"><div><h2 id="role-breakdown-title">Church members by role</h2><p className="section-description">Counts include only people in the Google Sheet roster.</p></div><div className="role-breakdown-total" aria-live="polite">{memberRoleSummaryLoadState === "loaded" ? `${memberRoleTotal} total` : memberRoleSummaryLoadState === "loading" ? "Loading…" : "Roster unavailable"}</div></div><div className="role-count-grid">{dashboardRoleOrder.map((role) => <div className="role-count-card" key={role}><span>{role}</span><strong>{memberRoleCounts ? memberRoleCounts[role] ?? 0 : "—"}</strong></div>)}</div></section>
               <div className="section-row"><div><h2>Attendance overview</h2><p className="section-description">Monitor attendance activity for today.</p></div><div className="date-pill">▣ &nbsp; Today <span>⌄</span></div></div>
-              <div className="overview-grid"><RecentEventAttendance eventFilter={serviceFilter} refreshVersion={attendanceRefreshVersion} /><div className="breakdown-card"><div className="card-heading"><div><h3>Today&apos;s breakdown</h3><p>Attendance status</p></div><span className="card-menu">•••</span></div><div className="donut-wrap"><div className="donut" style={{ background: counts.total ? `conic-gradient(#4f9b76 0 ${counts.present / counts.total * 100}%, #d99749 ${counts.present / counts.total * 100}% ${(counts.present + counts.late) / counts.total * 100}%, #d95b62 ${(counts.present + counts.late) / counts.total * 100}% 100%)` : "conic-gradient(#edf0f4 0 100%)" }}><div><strong>{counts.total ? `${Math.round((counts.present / counts.total) * 100)}%` : "—"}</strong><span>{counts.total ? "present" : "no records"}</span></div></div><div className="legend"><div><i className="dot present"></i><span>Present</span><strong>{counts.present}</strong></div><div><i className="dot late"></i><span>Late</span><strong>{counts.late}</strong></div><div><i className="dot absent"></i><span>Absent</span><strong>{counts.absent}</strong></div></div></div></div></div>
+              <div className="overview-grid"><RecentEventAttendance eventFilter={serviceFilter} refreshVersion={attendanceRefreshVersion} readOnly={Boolean(previewRole)} /><div className="breakdown-card"><div className="card-heading"><div><h3>Today&apos;s breakdown</h3><p>Attendance status</p></div><span className="card-menu">•••</span></div><div className="donut-wrap"><div className="donut" style={{ background: counts.total ? `conic-gradient(#4f9b76 0 ${counts.present / counts.total * 100}%, #d99749 ${counts.present / counts.total * 100}% ${(counts.present + counts.late) / counts.total * 100}%, #d95b62 ${(counts.present + counts.late) / counts.total * 100}% 100%)` : "conic-gradient(#edf0f4 0 100%)" }}><div><strong>{counts.total ? `${Math.round((counts.present / counts.total) * 100)}%` : "—"}</strong><span>{counts.total ? "present" : "no records"}</span></div></div><div className="legend"><div><i className="dot present"></i><span>Present</span><strong>{counts.present}</strong></div><div><i className="dot late"></i><span>Late</span><strong>{counts.late}</strong></div><div><i className="dot absent"></i><span>Absent</span><strong>{counts.absent}</strong></div></div></div></div></div>
             </>}
             {dashboardTab === "Attendee Monitoring" && <div className="table-section dashboard-monitoring-panel" id="attendee-monitoring"><div className="section-row table-heading"><div><h2>Attendee monitoring</h2><p className="section-description">Read-only attendance overview by event.</p></div></div><div className="filters"><div className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by attendee name..." /></div><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as AttendanceStatus | "All statuses")} aria-label="Filter by status">{statusOptions.map((option) => <option key={option}>{option}</option>)}</select></div><div className="table-wrap"><table><thead><tr><th>Attendee</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Status</th><th>Time in</th></tr></thead><tbody>{paginatedAttendees.map((person) => <tr key={person.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(person.name)}</div><div><strong>{person.name}</strong><span>{person.cellGroupRole === "N/A" ? "Not in a cellgroup" : `${person.cellGroupRole || "Cellgroup Member"} · ${person.cellGroup || "No group name"}`}</span></div></div></td><td>{person.department || "—"}</td><td>{person.localArea || "—"}</td><td>{person.cellGroupRole === "N/A" ? "N/A" : person.cellGroup || "—"}</td><td><span className={`status ${person.status.toLowerCase().replace(" ", "-")}`}><i></i>{person.status}</span></td><td className="time-cell">{person.time}</td></tr>)}</tbody></table>{filteredAttendees.length === 0 && <div className="empty-state">No attendees match your search.</div>}</div><div className="users-pagination attendee-pagination"><span>{filteredAttendees.length === 0 ? "Showing 0 of 0 attendees" : `Showing ${attendeePageOffset + 1}–${Math.min(attendeePageOffset + attendeePageSize, filteredAttendees.length)} of ${filteredAttendees.length} attendees`}</span><label>Rows per page<select value={attendeePageSize} onChange={(event) => { setAttendeePageSize(Number(event.target.value)); setAttendeePage(1); }} aria-label="Rows per page">{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={attendeePage <= 1} onClick={() => setAttendeePage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {attendeePage} of {attendeePageCount}</span><button type="button" className="button secondary" disabled={attendeePage >= attendeePageCount} onClick={() => setAttendeePage((page) => Math.min(attendeePageCount, page + 1))}>Next</button></div></div></div>}
           </>}
@@ -1436,14 +1507,14 @@ export default function Home() {
                 </div>
                 <form className="add-event-form activity-event-form" onSubmit={addEvent}><label htmlFor="new-event-name">Activity name<input id="new-event-name" required maxLength={80} value={eventNameDraft} onChange={(event) => setEventNameDraft(event.target.value)} placeholder="For example, Youth camp" /></label><label htmlFor="new-event-date">Activity date<input id="new-event-date" type="date" required value={eventDateDraft} onChange={(event) => setEventDateDraft(event.target.value)} /></label><label htmlFor="new-event-time">Start time<input id="new-event-time" type="time" required value={eventStartTimeDraft} onChange={(event) => setEventStartTimeDraft(event.target.value)} /></label><button type="submit" className="button primary" disabled={savingEvent || !eventDateDraft}>{savingEvent ? "Saving…" : "Add activity"}</button></form>
               </section>
-              <RecentEventAttendance eventFilter={serviceFilter} refreshVersion={attendanceRefreshVersion} />
+              <RecentEventAttendance eventFilter={serviceFilter} refreshVersion={attendanceRefreshVersion} readOnly={Boolean(previewRole)} />
             </div>
           </>}
         </div>
         <footer className="app-footer">© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro</footer>
       </section>
 
-      {generatedReport && accountRole !== "Ushering Assistant Head" && <div className="modal-backdrop report-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setGeneratedReport(null); }}><section id="generated-attendance-report" className="modal report-preview-modal" role="dialog" aria-modal="true" aria-labelledby="generated-report-title"><div className="modal-header"><div><div className="eyebrow">CLG-NCR attendance report</div><h2 id="generated-report-title">Report preview</h2><p>Generated {new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(generatedReport.generatedAt))}</p></div><button type="button" className="close-button report-preview-close" aria-label="Close report preview" onClick={() => setGeneratedReport(null)}>×</button></div><div className="generated-report-filters"><div><span>Attendance year</span><strong>{generatedReport.yearLabel}</strong></div><div><span>Date range</span><strong>{generatedReport.dateFrom || generatedReport.dateTo ? `${generatedReport.dateFrom || "Any date"} – ${generatedReport.dateTo || "Any date"}` : "All dates"}</strong></div><div><span>Event</span><strong>{generatedReport.service || "All events"}</strong></div><div><span>Attendee</span><strong>{generatedReport.attendee || "All attendees"}</strong></div><div><span>Status</span><strong>{generatedReport.status}</strong></div><div><span>Attendee type</span><strong>{generatedReport.firstTimer === "all" ? "All attendees" : generatedReport.firstTimer === "first" ? "First timers" : "Not first timers"}</strong></div><div><span>Invited by</span><strong>{generatedReport.invitedBy || "All inviters"}</strong></div></div><div className="report-summary generated-report-summary"><div><span>Attendance entries</span><strong>{generatedReport.rows.length}</strong></div><div><span>First timers</span><strong>{generatedReport.rows.filter((row) => row.isFirstTimer).length}</strong></div><div><span>Present</span><strong>{generatedReport.rows.filter((row) => row.status === "Present").length}</strong></div><div><span>Late</span><strong>{generatedReport.rows.filter((row) => row.status === "Late").length}</strong></div><div><span>Absent</span><strong>{generatedReport.rows.filter((row) => row.status === "Absent").length}</strong></div></div><div className="generated-report-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Attendee</th><th>Time In</th><th>Status</th><th>First Timer</th><th>Invited By</th></tr></thead><tbody>{generatedReport.rows.map((record) => <tr key={record.id}><td>{record.date}</td><td>{record.service}</td><td>{record.name}</td><td>{record.time}</td><td>{record.status}</td><td>{record.isFirstTimer ? "Yes" : "No"}</td><td>{record.invitedBy || "—"}</td></tr>)}</tbody></table>{generatedReport.rows.length === 0 && <div className="entry-empty">No attendance records match these report filters.</div>}</div><div className="modal-actions generated-report-actions"><button type="button" className="button secondary" onClick={() => setGeneratedReport(null)}>Close preview</button><button type="button" className="button secondary" onClick={() => exportCsv(generatedReport.rows)}>Export CSV</button><button type="button" className="button primary" onClick={() => window.print()}>Print / Save as PDF</button></div></section></div>}
+      {!previewRole && <>
       {showProfile && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowProfile(false); }}><div className="modal module-modal profile-modal"><div className="modal-header"><div><div className="eyebrow">My profile</div><h2>{accountRole || "Account"} profile</h2><p>Account information for the current user.</p></div><button className="close-button" onClick={() => setShowProfile(false)}>×</button></div><div className="profile-hero"><div className="profile-avatar">{initials(accountRole || "Account")}</div><div><strong>{accountEmail}</strong><span>{accountRole}</span></div></div><div className="profile-details"><div><span>Account status</span><strong>Active</strong></div><div><span>Access level</span><strong>{accountRole === "Superadmin" ? "Full system access" : accountRole === "Ushering Head" ? "User, event, report, and attendance access" : accountRole === "Ushering Assistant Head" ? "Dashboard, attendance entry, user add/edit without delete, and report viewing without generation" : "Attendance entry"}</strong></div><div><span>System</span><strong>CLG-NCR Attendance Monitoring</strong></div></div><div className="modal-actions"><button className="button primary" onClick={() => setShowProfile(false)}>Done</button></div></div></div>}
       {showSettings && canManageSettings && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSettings(false); }}>
         <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="system-settings-title">
@@ -1464,6 +1535,18 @@ export default function Home() {
         </div>
       </div>}
       {showSignOutConfirm && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowSignOutConfirm(false); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="sign-out-title"><div className="modal-header"><div><div className="eyebrow">Account</div><h2 id="sign-out-title">Sign out?</h2><p>Are you sure you want to sign out?</p></div><button className="close-button" aria-label="Close sign out confirmation" onClick={() => setShowSignOutConfirm(false)}>×</button></div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowSignOutConfirm(false)}>Cancel</button><button type="button" className="button primary" onClick={confirmSignOut}>Sign out</button></div></section></div>}
+      </>}
+      {showRolePreview && signedInRole === "Superadmin" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowRolePreview(false); }}>
+        <section className="modal role-preview-modal" role="dialog" aria-modal="true" aria-labelledby="role-preview-title">
+          <div className="modal-header"><div><div className="eyebrow">Superadmin tools</div><h2 id="role-preview-title">Preview as role</h2><p>Choose a role, then use the sidebar to open its modules. Your login stays unchanged.</p></div><button type="button" className="close-button" aria-label="Close role preview" onClick={() => setShowRolePreview(false)}>×</button></div>
+          <div className="role-preview-fields">
+            <label>Role<select value={previewRoleDraft} onChange={(event) => setPreviewRoleDraft(event.target.value as PreviewRole)}>
+              {previewRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+            </select></label>
+          </div>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowRolePreview(false)}>Cancel</button><button type="button" className="button primary" onClick={() => enterRolePreview(previewRoleDraft, activeView)}>Open preview</button></div>
+        </section>
+      </div>}
     </main>
   );
 }

@@ -24,11 +24,11 @@ function getSheetsClient() {
   return google.sheets({ version: "v4", auth, timeout: 12000 });
 }
 
-export async function readAttendanceSheet(requestedSpreadsheetId?: string) {
+export async function readAttendanceSheet(requestedSpreadsheetId?: string, readOnly = false) {
   const sheets = getSheetsClient();
   const range = normalizeSheetRange(process.env.GOOGLE_SHEETS_ATTENDANCE_RANGE, "'Attendance logs'!A1:E10000");
   const activeSpreadsheetId = requestedSpreadsheetId || spreadsheetId;
-  if (!requestedSpreadsheetId) await ensureAttendanceLogHeaders(sheets);
+  if (!requestedSpreadsheetId && !readOnly) await ensureAttendanceLogHeaders(sheets);
   const result = await sheets.spreadsheets.values.get({ spreadsheetId: activeSpreadsheetId, range });
   return { spreadsheetId: activeSpreadsheetId, range, rows: result.data.values || [] };
 }
@@ -246,16 +246,16 @@ async function getUserInformationSheet(sheets: ReturnType<typeof google.sheets>)
   return sheet;
 }
 
-export async function readAttendeesSheet() {
+export async function readAttendeesSheet(readOnly = false) {
   const sheets = getSheetsClient();
   const userInformationSheet = await getUserInformationSheet(sheets);
   const userInformationTitle = userInformationSheet.properties!.title!;
-  await ensureAttendeeHeaders(sheets);
+  if (!readOnly) await ensureAttendeeHeaders(sheets);
   const range = `${quoteSheetTitle(userInformationTitle)}!A1:P10000`;
   const result = await sheets.spreadsheets.values.get({ spreadsheetId, range });
   const rows = result.data.values || [];
   if (rows.length === 0 || !rows[0].some((cell) => cell.trim())) {
-    await ensureAttendeeHeaders(sheets);
+    if (!readOnly) await ensureAttendeeHeaders(sheets);
     return { spreadsheetId, range, rows: [attendeeHeaders] };
   }
   return { spreadsheetId, range, rows };
@@ -287,8 +287,8 @@ export type UserInformationRecord = {
   invitedBy: string;
 };
 
-export async function listUserInformationRecords() {
-  const { rows } = await readAttendeesSheet();
+export async function listUserInformationRecords(readOnly = false) {
+  const { rows } = await readAttendeesSheet(readOnly);
   const headers = (rows[0] || []).map((value) => value.trim().toLowerCase().replace(/\s+/g, " "));
   const column = (...names: string[]) => names.map((name) => headers.indexOf(name)).find((index) => index >= 0) ?? -1;
   const roleColumn = column("role");

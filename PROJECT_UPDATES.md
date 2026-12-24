@@ -177,6 +177,14 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 - The action appears beside Edit for eligible pending accounts. Delivery errors and rate limits are shown to the administrator. No verification email is sent until the action is selected.
 - TypeScript, Superadmin-only permission checks, and the production build passed for this revision.
 
+## Role preview
+
+- Superadmin can open Preview as role from the profile menu and select an ushering role. Use the sidebar for modules and the dashboard tabs for dashboard sections. Choose Preview and Exit Preview are available in the profile menu during preview. The topbar has no duplicate preview controls.
+- Preview uses the existing interface with view-only controls. Record changes, exports, and email actions are blocked in the preview. The signed-in account and its permissions remain unchanged.
+- Exit preview restores the previous module and dashboard section. Preview navigation is not saved as the account's last module.
+- Preview sheet reads skip automatic header preparation. Actual role authorization still requires signing in with that role.
+- The duplicate topbar preview controls were removed. Role changes and exit are available through the profile dropdown.
+
 ## Release notes
 
 - Dashboard tabs, Attendee Monitoring pagination, responsive layouts, and the Attendance Year features were committed and pushed to `main`.

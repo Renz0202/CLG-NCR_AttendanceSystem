@@ -779,3 +779,8 @@ td { padding: 17px 22px; }
 :root[data-theme="dark"] .dashboard-tabs { background: #171717; border-color: #393939; }
 :root[data-theme="dark"] .dashboard-tab[aria-pressed="true"] { background: #303030; color: #fff; box-shadow: none; }
 @media (max-width: 720px) { .dashboard-tabs { display: flex; width: 100%; }.dashboard-tab { flex: 1; min-width: 0; padding-inline: 10px; } }
+.role-preview-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.role-preview-fields select { min-width: 145px; max-width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--ink); }
+.role-preview-fields { display: grid; gap: 14px; margin: 18px 0; }
+.role-preview-modal { max-width: 430px; }
+.preview-content button, .preview-content select, .preview-content input { cursor: default; }

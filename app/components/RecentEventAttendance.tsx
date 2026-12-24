@@ -16,6 +16,7 @@ type EventSummary = {
 type RecentEventAttendanceProps = {
   eventFilter: string;
   refreshVersion: number;
+  readOnly?: boolean;
 };
 
 function dateKey(date: Date) {
@@ -35,7 +36,7 @@ function parseDate(value: string) {
   return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 }
 
-export default function RecentEventAttendance({ eventFilter, refreshVersion }: RecentEventAttendanceProps) {
+export default function RecentEventAttendance({ eventFilter, refreshVersion, readOnly = false }: RecentEventAttendanceProps) {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
 
@@ -43,7 +44,7 @@ export default function RecentEventAttendance({ eventFilter, refreshVersion }: R
     let active = true;
     setLoadState("loading");
 
-    fetch("/api/google-sheets/attendance")
+    fetch(`/api/google-sheets/attendance${readOnly ? "?readOnly=1" : ""}`)
       .then(async (response) => {
         if (!response.ok) throw new Error("Attendance records are unavailable.");
         const result = await response.json() as { rows?: string[][] };
@@ -63,7 +64,7 @@ export default function RecentEventAttendance({ eventFilter, refreshVersion }: R
     return () => {
       active = false;
     };
-  }, [refreshVersion]);
+  }, [refreshVersion, readOnly]);
 
   const summaries = useMemo(() => {
     const grouped = new Map<string, EventSummary & { attendeeStatuses: Map<string, AttendanceRecord["status"]> }>();

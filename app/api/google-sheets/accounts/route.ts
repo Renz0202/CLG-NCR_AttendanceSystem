@@ -68,7 +68,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const [authUsers, sheetUsers] = await Promise.all([listAuthUsers(), listUserInformationRecords()]);
+    const [authUsers, sheetUsers] = await Promise.all([listAuthUsers(), listUserInformationRecords(new URL(request.url).searchParams.get("readOnly") === "1")]);
     const authByEmail = new Map(authUsers.map((user) => [user.email.toLowerCase(), user]));
     const matchedEmails = new Set<string>();
     const users: ManagedUser[] = sheetUsers.map((record) => {

@@ -23,8 +23,9 @@ export async function GET(request: Request) {
   if (!viewerRole) return NextResponse.json({ ok: false, error: "Your session is no longer active. Sign in again." }, { status: 401 });
   if (viewerRole === "Usherette" || viewerRole === "Church Member") return NextResponse.json({ ok: false, error: "Your account cannot view attendance reports." }, { status: 403 });
   try {
-    const year = await resolveAttendanceYear(new URL(request.url).searchParams.get("yearId") || undefined);
-    const result = await readAttendanceSheet(year?.spreadsheetId);
+    const params = new URL(request.url).searchParams;
+    const year = await resolveAttendanceYear(params.get("yearId") || undefined);
+    const result = await readAttendanceSheet(year?.spreadsheetId, params.get("readOnly") === "1");
     const rows = year ? filterAttendanceRowsByPeriod(result.rows, year.startDate, year.endDate) : result.rows;
     return NextResponse.json({ ok: true, rows });
   } catch (error) {
