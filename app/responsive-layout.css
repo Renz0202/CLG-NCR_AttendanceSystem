@@ -30,7 +30,6 @@ button {
   [class*="metric-grid"],
   [class*="role-grid"],
   [class*="card-grid"],
-  [class*="overview-grid"],
   [class*="form-grid"] {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   }
@@ -55,7 +54,6 @@ button {
   [class*="metric-grid"],
   [class*="role-grid"],
   [class*="card-grid"],
-  [class*="overview-grid"],
   [class*="form-grid"] {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -89,5 +87,65 @@ button {
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
     overflow: auto;
+  }
+}
+
+/* Dashboard cards wrap according to the space available beside the sidebar. */
+.overview-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.overview-grid > .chart-card {
+  flex: 1.55 1 460px;
+  min-width: min(100%, 380px);
+}
+
+.overview-grid > .breakdown-card {
+  flex: 1 1 320px;
+  min-width: min(100%, 280px);
+}
+
+.breakdown-card .donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 16px 22px;
+  height: auto;
+  min-height: 210px;
+  padding: 14px 0;
+}
+
+.breakdown-card .donut {
+  flex: 0 0 auto;
+  width: min(154px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.breakdown-card .donut > div {
+  width: 66.23%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.breakdown-card .legend {
+  flex: 0 1 130px;
+  min-width: min(100%, 120px);
+}
+
+.role-breakdown-section {
+  container-type: inline-size;
+}
+
+.role-count-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container (max-width: 720px) {
+  .role-count-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
