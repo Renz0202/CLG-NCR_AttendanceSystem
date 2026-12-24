@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "../../../lib/auth";
 import { getAuthUser } from "../../../lib/auth-store";
 import { activateAttendanceYear, addAttendanceYear, getAttendanceYears, updateAttendanceYear, validateAttendanceYear } from "../../../lib/attendance-year-store";
-import { prepareAttendanceYearSpreadsheet } from "../../../lib/google-sheets";
+import { getMainSpreadsheetId, prepareAttendanceYearSpreadsheet } from "../../../lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ async function verifiedRole(request: NextRequest) {
 }
 
 function responseState(state: Awaited<ReturnType<typeof getAttendanceYears>>, admin: boolean) {
-  return { ok: true, activeYearId: state.activeYearId, years: state.years.map(({ spreadsheetId, ...year }) => admin ? { ...year, spreadsheetId } : year) };
+  return { ok: true, activeYearId: state.activeYearId, ...(admin ? { mainSpreadsheetId: getMainSpreadsheetId() } : {}), years: state.years.map(({ spreadsheetId, ...year }) => admin ? { ...year, spreadsheetId } : year) };
 }
 
 function spreadsheetId(value: string) {
@@ -35,13 +35,15 @@ export async function POST(request: NextRequest) {
   const role = await verifiedRole(request);
   if (role !== "Superadmin") return NextResponse.json({ ok: false, error: "Only Superadmin can configure attendance years." }, { status: role ? 403 : 401 });
   try {
-    const body = await request.json() as { label?: unknown; startDate?: unknown; endDate?: unknown; spreadsheet?: unknown; createSpreadsheet?: unknown };
+    const body = await request.json() as { label?: unknown; startDate?: unknown; endDate?: unknown; spreadsheet?: unknown; createSpreadsheet?: unknown; useMainSpreadsheet?: unknown };
     if (typeof body.label !== "string" || typeof body.startDate !== "string" || typeof body.endDate !== "string") throw new Error("Enter the year name and dates.");
     await validateAttendanceYear(body.label, body.startDate, body.endDate);
     const create = body.createSpreadsheet === true;
-    const id = typeof body.spreadsheet === "string" ? spreadsheetId(body.spreadsheet) : "";
+    const useMain = body.useMainSpreadsheet === true;
+    const linkedId = typeof body.spreadsheet === "string" ? spreadsheetId(body.spreadsheet) : "";
+    if ((create && useMain) || ((create || useMain) && linkedId)) throw new Error("Choose one spreadsheet setup option.");
+    const id = useMain ? getMainSpreadsheetId() : linkedId;
     if (!create && !id) throw new Error("Enter a valid Google spreadsheet link or ID.");
-    if (create && id) throw new Error("Choose either a new spreadsheet or an existing spreadsheet.");
     const { years } = await getAttendanceYears();
     if (id && years.some((year) => year.spreadsheetId === id)) throw new Error("This spreadsheet is already linked to an attendance year.");
     const target = await prepareAttendanceYearSpreadsheet(body.label.trim(), create ? undefined : id);

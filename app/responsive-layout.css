@@ -212,3 +212,40 @@ button {
   width: 100%;
   min-width: 0;
 }
+
+.settings-modal {
+  max-width: 640px;
+  max-height: min(90dvh, 800px);
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.settings-tabs button {
+  flex: 1 1 130px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.settings-tabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--soft);
+}
+
+.settings-modal .attendance-year-settings {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}

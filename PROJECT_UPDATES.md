@@ -153,6 +153,7 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 - Only Superadmin can create, edit, or activate **Attendance years** in System Settings. The server checks this permission. Each year has a name, start and end dates, and a separate Google spreadsheet. Years cannot overlap. The first year becomes active automatically.
 - Attendance is written to the active year's spreadsheet only when the date falls within its period. Reports can open previous years or legacy attendance. Existing records are never moved when a year is added or edited.
 - Link an existing spreadsheet shared with the service account as Editor, or use the creation option when Google permits it. If creation is unavailable, create and share the spreadsheet manually. Keep the original User Information roster in the original spreadsheet.
+- System Settings separates Attendance years and Google Sheets into tabs. Adding a year suggests the period after the latest registered year and defaults to creating a spreadsheet. The first year can use the server's main spreadsheet without entering its ID again.
 
 ## Release notes
 

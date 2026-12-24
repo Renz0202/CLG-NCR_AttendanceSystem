@@ -3,6 +3,7 @@ import { isAccountRole, type AccountRole } from "./auth";
 
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "1ZDDqEzNLGRKEB-BdfzmpD8DoP75Dd2eTtPlJ7ZMiDII";
 const defaultSpreadsheetId = spreadsheetId;
+export function getMainSpreadsheetId() { return defaultSpreadsheetId; }
 const attendeeHeaders = ["Role", "Last Name", "First Name", "Middle Initial", "Email", "Age", "Address", "Local Area", "Department", "Cell Leader Name", "Ministry", "Cell Group Role", "Adult Group", "Contact Number", "First Timer Attendee", "Invited By"];
 const attendanceHeaders = ["Date", "Event", "Attendee", "Time In", "Status"];
 
