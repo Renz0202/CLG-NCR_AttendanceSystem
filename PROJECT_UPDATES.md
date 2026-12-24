@@ -169,8 +169,16 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 - Google Drive sharing applies to the entire spreadsheet, including User Information and Attendance logs tabs. Set General access to Restricted and share with the authorized Gmail and the service account as Editor. Review and remove other existing shares in Google Drive. The app does not change Google sharing permissions.
 - Existing role-based access to user management and attendance within the app remains in place.
 
+## Resend verification
+
+- Manage Users offers Resend verification for pending sign-in accounts only. Church Member records and verified accounts do not show the action.
+- Only Superadmin can resend for ushering roles. The server checks the requesting role, target role, and account status.
+- Resending uses the existing activation email flow and the shared limit of three email requests per hour. A new link replaces the previous activation link and expires after 30 minutes.
+- The action appears beside Edit for eligible pending accounts. Delivery errors and rate limits are shown to the administrator. No verification email is sent until the action is selected.
+- TypeScript, Superadmin-only permission checks, and the production build passed for this revision.
+
 ## Release notes
 
 - Dashboard tabs, Attendee Monitoring pagination, responsive layouts, and the Attendance Year features were committed and pushed to `main`.
-- The production build and TypeScript checks passed for the settings access and spreadsheet privacy revision.
-- The preceding settings navigation commit was `c21c1e2`. Vercel deployment readiness has not been confirmed here.
+- The production build and TypeScript checks passed for the settings access and spreadsheet privacy revision, pushed as `aba8bcf`.
+- Vercel deployment readiness has not been confirmed here.
