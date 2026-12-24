@@ -148,6 +148,7 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 
 - Make all modules reflow across desktop, tablet, phone, and installed-app view. Keep cards and controls within the viewport, wrap action rows, and allow wide tables to scroll on small screens.
 - Correct the Manage Users import panel so its instructions remain readable and its template buttons stay compact with consistent spacing.
+- Follow-up fix: the import panel now uses a responsive grid. The previous flex basis was interpreted as a height when the layout switched to a column, leaving a large gap below the instructions.
 
 ## Release notes
 
