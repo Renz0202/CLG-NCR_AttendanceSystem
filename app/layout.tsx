@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "driver.js/dist/driver.css";
 import "./globals.css";
+import "./version-history.css";
 import "./responsive-layout.css";
 import "alertifyjs/build/css/alertify.min.css";
 import "alertifyjs/build/css/themes/default.min.css";

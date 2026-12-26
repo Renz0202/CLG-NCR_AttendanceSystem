@@ -1,0 +1,41 @@
+.version-overview { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; margin-top: 24px; }
+.version-card { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
+.version-current-card { background: #edf3fd; border-color: #cdddf6; }
+.version-brand, .version-card-heading, .version-actions { display: flex; align-items: center; gap: 14px; }
+.version-brand img { flex: 0 0 auto; object-fit: contain; border-radius: 50%; }
+.version-kicker { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+.version-card h2 { margin: 5px 0 0; font: 800 21px Manrope, sans-serif; letter-spacing: -.035em; }
+.version-brand p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.version-status { display: grid; gap: 5px; margin: 20px 0 15px; padding: 14px; border: 1px solid #cdddf6; border-radius: 8px; background: #ffffff80; font-size: 12px; }
+.version-status span, .version-status small, .version-card-heading > span { color: var(--muted); }
+.version-status small, .version-card-heading > span { font-size: 11px; }
+.version-actions { flex-wrap: wrap; gap: 8px; }
+.version-card-heading { justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.version-changes { margin: 16px 0 0; padding: 14px 16px 14px 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); font-size: 13px; line-height: 1.55; }
+.version-changes li + li { margin-top: 7px; }
+.version-changes li::marker { color: var(--blue); }
+.version-history-card { margin-top: 16px; }
+.version-releases { display: grid; gap: 10px; margin-top: 18px; }
+.version-releases details { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.version-releases summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; cursor: pointer; background: var(--soft); }
+.version-releases summary > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.version-releases summary strong { font-size: 14px; }
+.version-releases summary small { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+.version-releases summary em { padding: 3px 7px; border-radius: 12px; background: #d9f4e6; color: #206343; font-size: 10px; font-style: normal; font-weight: 700; }
+.version-change-count { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.version-releases details .version-changes { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.version-milestone h3 { margin: 0; padding: 12px 16px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.version-releases .version-milestone .version-changes { border-top: 0; padding-top: 4px; }
+:root[data-theme='dark'] .version-card { background: #1c1c1c; }
+:root[data-theme='dark'] .version-current-card { background: #202b40; border-color: #35486a; }
+:root[data-theme='dark'] .version-status { background: #1b2536; border-color: #35486a; }
+.app-footer { text-align: center; line-height: 1.7; }
+.footer-version { padding: 0; border: 0; background: transparent; color: var(--blue); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.credit-heart { color: #d94b55; }
+@media (max-width: 850px) {
+  .version-overview { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .version-card { padding: 16px; }
+  .version-brand img { width: 44px; height: 44px; }
+}

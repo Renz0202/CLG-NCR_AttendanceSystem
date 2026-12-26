@@ -6,6 +6,7 @@ import clgLogo from "../asset/img/CLG LOGO NCR copy.png";
 import RecentEventAttendance from "./components/RecentEventAttendance";
 import InstallAppButton from "./components/InstallAppButton";
 import AttendanceYearSettings, { type AttendanceYearState } from "./components/AttendanceYearSettings";
+import VersionHistory from "./components/VersionHistory";
 import UserInformationFields, {
   type UserInformationAdultGroup as AdultGroup,
   type UserInformationCellGroupRole as CellGroupRole,
@@ -18,6 +19,7 @@ import { canResendVerification } from "../lib/account-permissions";
 import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../lib/departments";
 import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaderAliases, userImportHeaders } from "../lib/user-import-workbook";
 import { getUserNameKey, type ImportDuplicateMatch } from "../lib/user-import-duplicates";
+import { APP_CREDIT_NAME, APP_VERSION } from "../lib/app-releases";
 import { useRouter } from "next/navigation";
 
 async function notifySuccess(message: string) {
@@ -43,12 +45,12 @@ type ReportAttendanceRecord = AttendanceRecord & { isFirstTimer: boolean; invite
 type ServiceType = string;
 
 function getAccessibleViews(role: AccountRole): string[] {
-  if (role === "Usherette") return ["Attendance Entry"];
+  if (role === "Usherette") return ["Attendance Entry", "Version History"];
   const views = ["Dashboard", "Attendance Entry", "Reports"];
-  if (role === "Ushering Assistant Head") return [...views, "Manage Users"];
+  if (role === "Ushering Assistant Head") return [...views, "Manage Users", "Version History"];
   return role === "Superadmin" || role === "Ushering Head"
-    ? [...views, "Manage Users", "Manage Events"]
-    : views;
+    ? [...views, "Manage Users", "Manage Events", "Version History"]
+    : [...views, "Version History"];
 }
 
 const previewRoles = ["Ushering Head", "Ushering Assistant Head", "Usherette"] as const;
@@ -1510,6 +1512,7 @@ export default function Home() {
               <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowSettings(false); closeMobileSidebar(); setShowProfile(true); }}><span>◎</span>My profile</button>
               {signedInRole === "Superadmin" && <button type="button" role="menuitem" onClick={openRolePreview}><span>◉</span>Preview as role</button>}
               {canManageSettings && <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); setShowProfile(false); closeMobileSidebar(); setShowSettings(true); }}><span>⚙</span>System settings</button>}
+              <button type="button" role="menuitem" onClick={() => { setShowProfileMenu(false); navigateToView("Version History"); }}><span>◷</span>Version history</button>
               <button type="button" role="menuitem" onClick={() => void startUserGuide()}><span>ⓘ</span>User Guide</button>
               <InstallAppButton />
               <div className="profile-menu-divider" role="separator" />
@@ -1530,6 +1533,7 @@ export default function Home() {
           onKeyDownCapture={previewRole ? (event) => {
             if (event.key !== "Tab" && event.target instanceof Element && event.target.closest("button, input, select, textarea, a, [contenteditable]") ) blockPreviewInteraction(event);
           } : undefined}>
+          {activeView === "Version History" && <VersionHistory />}
           {activeView === "Dashboard" && accountRole !== "Usherette" && <>
             <div className="page-heading"><div><div className="eyebrow">Dashboard</div><h1>{getGreeting(clockNow)}, {accountRole === "Superadmin" ? "Superadmin" : accountRole || "User"}</h1><p>{getTodayLabel()} <span className="separator">•</span> Here is your attendance overview.</p></div><div className="heading-actions"><select className="service-filter" value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)} aria-label="Filter by event"><option value="">All events</option>{events.map((event) => <option key={event.id} value={event.name}>{event.name}</option>)}</select></div></div>
             <div className="dashboard-tabs" role="group" aria-label="Dashboard sections"><button type="button" className="dashboard-tab" aria-pressed={dashboardTab === "Overview"} onClick={() => setDashboardTab("Overview")}>Overview</button><button type="button" className="dashboard-tab" aria-pressed={dashboardTab === "Attendee Monitoring"} onClick={() => setDashboardTab("Attendee Monitoring")}>Attendee Monitoring</button></div>
@@ -1583,9 +1587,17 @@ export default function Home() {
                   </label>)}
                   <button type="button" className="button secondary" disabled={!hasUserListFilters} onClick={clearUserListFilters}>Clear filters</button>
                 </div>
-                <div className="users-toolbar"><strong>{systemUsers.length} user{systemUsers.length === 1 ? "" : "s"}</strong><span className="protected-account-note">Superadmin accounts are protected from changes and deletion.</span><button type="button" className="text-button" onClick={() => void refreshManagedUsers()}>Refresh list</button></div>
+                <div className="users-toolbar">
+                  <div className="users-toolbar-summary">
+                    <strong>{systemUsers.length} user{systemUsers.length === 1 ? "" : "s"}</strong>
+                    <button type="button" className="duplicate-filter-button" aria-pressed={showDuplicateUsersOnly} disabled={duplicateUserIds.size === 0 && !showDuplicateUsersOnly} onClick={() => { setShowDuplicateUsersOnly((active) => !active); setUsersPage(1); }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+                      Possible duplicates <span className="duplicate-filter-count">{duplicateUserIds.size}</span>
+                    </button>
+                  </div>
+                  <div className="users-toolbar-actions"><span className="protected-account-note">Superadmin accounts are protected from changes and deletion.</span><button type="button" className="text-button" onClick={() => void refreshManagedUsers()}>Refresh list</button></div>
+                </div>
               {filteredSystemUsers.length === 0 ? <div className="empty-list-alert" role="status">No users match your filters.</div> : <>
-              <label className="duplicate-user-filter"><input type="checkbox" checked={showDuplicateUsersOnly} onChange={(event) => { setShowDuplicateUsersOnly(event.target.checked); setUsersPage(1); }} /> Show possible duplicates only ({duplicateUserIds.size})</label>
               <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong>{duplicateUserIds.has(user.id) && <small className="duplicate-user-badge">Possible duplicate</small>}</div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{user.hasAccount && user.email && user.status === "Pending verification" && canResendVerification(accountRole, user.role) && <button type="button" className="text-button" disabled={Boolean(resendingVerificationId)} onClick={() => void resendVerification(user)}>{resendingVerificationId === user.id ? "Sending…" : "Resend verification"}</button>}{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination" data-preview-navigation><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, filteredSystemUsers.length)} of {filteredSystemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div></>}
               </>}
               {pendingDeleteUser && <div className="inline-confirm-row"><span>Delete {pendingDeleteUser.name || pendingDeleteUser.email}? Attendance history will be kept.</span><button type="button" className="button secondary" disabled={savingUser} onClick={() => setPendingDeleteUser(null)}>Cancel</button><button type="button" className="button primary" disabled={savingUser} onClick={deleteManagedUser}>{savingUser ? "Deleting…" : "Confirm delete"}</button></div>}
@@ -1620,7 +1632,10 @@ export default function Home() {
             </div>
           </>}
         </div>
-        <footer className="app-footer">© 2026 CLG-NCR Attendance System | Renz Emmanuel Castro</footer>
+        <footer className="app-footer">
+          <div>© 2026 CLG-NCR Attendance System · <button type="button" className="footer-version" onClick={() => navigateToView("Version History")} aria-label={"View version " + APP_VERSION + " history"}>v{APP_VERSION}</button></div>
+          <div>Made with <span className="credit-heart" aria-label="love">♥</span> by {APP_CREDIT_NAME}</div>
+        </footer>
       </section>
 
       {!previewRole && <>

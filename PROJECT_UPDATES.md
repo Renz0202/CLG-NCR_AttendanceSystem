@@ -1,8 +1,24 @@
 # CLG-NCR Attendance Monitoring — Project Updates
 
-Last updated: December 24, 2026
+Last updated: December 26, 2026
 
 This document gathers the requested module changes, product decisions, and current system behavior in one place.
+
+## Version History And Credits
+
+- Version History is available from the account menu and the version link in the footer.
+- The page checks the deployed server version and offers a reload when the browser has a different version. The check runs when the page opens and on demand.
+- Release notes are recorded in `lib/app-releases.ts`. The footer credits Renz Emmanuel Castro.
+- The 0.1.0 entry includes dated development milestones from the project log and Git history. These dates record changes and do not represent separate published releases.
+- For each release, update the version in `package.json` and `package-lock.json`, preserve the previous version number in the release list, then add the new date and user-facing changes at the top of `APP_RELEASES`. Version checks use the package version, so changes require a version bump to appear as an update.
+
+## Saved Recall — December 26, 2026
+
+- **Version decision:** Keep the current version at **0.2.0**. The owner will declare **1.0.0** after the system has been used in actual operations. Do not promote the version automatically.
+- **Version history:** The account menu and footer open Version History. The page shows the loaded version, checks the server version, offers a reload when versions differ, and lists recorded milestones from the project log and Git history.
+- **Credits:** The application footer links to the version history and credits Renz Emmanuel Castro.
+- **Duplicate users:** Excel and CSV previews check existing records and other rows in the file. Duplicate emails are blocked. Matching first and last names require review before import or saving through Create User and Edit User.
+- **Manage Users:** Possible duplicates are marked in the list and can be filtered using the compact button with a count. Existing records are never deleted automatically.
 
 ## Dashboard
 

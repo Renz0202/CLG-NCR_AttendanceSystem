@@ -1,0 +1,74 @@
+import packageInfo from "../package.json";
+
+export const APP_VERSION = packageInfo.version;
+export const APP_CREDIT_NAME = "Renz Emmanuel Castro";
+
+export type AppRelease = {
+  version: string;
+  date: string | null;
+  changes: string[];
+  milestones?: { date: string; changes: string[] }[];
+};
+
+// When releasing, bump package.json and package-lock.json, add a release here,
+// and replace APP_VERSION on the previous entry with its recorded version.
+export const APP_RELEASES: AppRelease[] = [
+  {
+    version: APP_VERSION,
+    date: "2026-12-26",
+    changes: [
+      "Excel and CSV imports check for duplicate emails and possible duplicate names before saving.",
+      "Manage Users identifies possible duplicates and lets you filter the list for review.",
+      "Creating or editing a user checks for duplicate names and email addresses.",
+      "The duplicate filter uses a compact button with a count and works in light and dark modes.",
+      "Added version history, update checks, and project credits."
+    ]
+  },
+  {
+    version: "0.1.0",
+    date: null,
+    changes: [
+      "Attendance entry, reports, and dashboard monitoring are available.",
+      "Manage Users and Manage Events support roster and event administration.",
+      "The app includes account controls and light and dark themes."
+    ],
+    milestones: [
+      {
+        date: "2026-12-24",
+        changes: [
+          "Dashboard gained Overview and Attendee Monitoring tabs, filters, pagination, and member role totals.",
+          "Manage Users gained search, role and status filters, department and local area filters, and responsive pagination.",
+          "Attendance years can be managed in System Settings using separate spreadsheets for each year.",
+          "System Settings and spreadsheet links were restricted to the configured Superadmin.",
+          "Pending accounts gained verification resend for Superadmin, and role previews became available in the profile menu.",
+          "Light and dark themes, sidebar profiles, and module layouts were refined for smaller screens."
+        ]
+      },
+      {
+        date: "2026-12-19",
+        changes: ["The circular church logo was applied across the app and install icons."]
+      },
+      {
+        date: "2026-12-18",
+        changes: [
+          "User forms gained contact numbers, first timer and inviter fields, and optional local areas.",
+          "Excel and CSV templates gained updated fields, instructions, and support for cell group leaders.",
+          "The Ushering Assistant Head role gained access to attendance, user editing, and report viewing.",
+          "Authentication branding, password screens, and time based greetings were updated.",
+          "The app gained a guided user tour, theme improvements, and a developer footer credit."
+        ]
+      }
+    ]
+  }
+];
+
+export function compareAppVersions(first: string, second: string) {
+  const parse = (value: string) => /^\d+\.\d+\.\d+$/.test(value) ? value.split(".").map(Number) : null;
+  const a = parse(first);
+  const b = parse(second);
+  if (!a || !b) return null;
+  for (let index = 0; index < 3; index++) {
+    if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
+  }
+  return 0;
+}

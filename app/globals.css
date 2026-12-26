@@ -1,8 +1,22 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 
 .duplicate-user-badge { display: block; width: fit-content; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: #fff0cf; color: #744400; font-size: 11px; font-weight: 700; }
-.duplicate-user-filter { display: flex; align-items: center; gap: 7px; margin: 10px 0; font-size: 13px; cursor: pointer; }
-.duplicate-user-filter input, .user-import-preview input[type='checkbox'] { width: auto; }
+.user-import-preview .user-import-errors label { display: flex; align-items: flex-start; gap: 7px; }
+.user-import-preview input[type='checkbox'] { width: 15px; height: 15px; min-width: 15px; padding: 0; margin: 2px 0 0; flex: 0 0 15px; }
+.users-toolbar-summary, .users-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.duplicate-filter-button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.duplicate-filter-button:hover, .duplicate-filter-button[aria-pressed='true'] { border-color: var(--blue); color: var(--blue); }
+.duplicate-filter-button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--blue); }
+.duplicate-filter-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.duplicate-filter-button:disabled { opacity: .65; cursor: default; }
+.duplicate-filter-count { display: inline-grid; place-items: center; min-width: 19px; padding: 2px 5px; border-radius: 10px; background: #e4eaf5; color: #34558e; font-size: 10px; }
+:root[data-theme='dark'] .duplicate-filter-button { background: #242424; border-color: #414141; color: #e0e5ed; }
+:root[data-theme='dark'] .duplicate-filter-button:hover, :root[data-theme='dark'] .duplicate-filter-button[aria-pressed='true'] { border-color: #7599e5; color: #a9c2ff; }
+:root[data-theme='dark'] .duplicate-filter-count { background: #303e57; color: #c1d3ff; }
+@media (max-width: 700px) {
+  .users-toolbar { flex-wrap: wrap; gap: 8px; }
+  .users-toolbar-actions { gap: 7px; }
+}
 
 :root { --ink: #192333; --muted: #7f8999; --line: #e9edf3; --soft: #f7f9fc; --blue: #416dc1; --navy: #172235; --green: #4f9b76; --orange: #d99749; --red: #d95b62; }
 * { box-sizing: border-box; }
