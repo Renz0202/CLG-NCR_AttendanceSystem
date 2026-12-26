@@ -9,14 +9,13 @@ Create a Turso database, or add its Vercel Marketplace integration. Add these va
 - `TURSO_DATABASE_URL`
 - `TURSO_AUTH_TOKEN`
 
-The app creates its auth tables on first use. Do not copy `data/auth.sqlite` to Vercel. The production Superadmin account is initialized by requesting a verification link for `CLG_ADMIN_EMAIL` after SMTP is configured.
+The app creates its auth tables on first use. Do not copy `data/auth.sqlite` to Vercel. The permanent Superadmin account is initialized by requesting a verification link for `clgncrattendance.2026@gmail.com` after SMTP is configured.
 
 ## 2. Add application secrets
 
 Copy the required values from the local `.env.local` into Vercel Project Settings → Environment Variables. Add:
 
 - `CLG_AUTH_SECRET`
-- `CLG_ADMIN_EMAIL`
 - `APP_BASE_URL` (the production Vercel URL, such as `https://your-project.vercel.app`)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_FROM_NAME`
 - `GOOGLE_SHEETS_SPREADSHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_PRIVATE_KEY`
@@ -29,6 +28,6 @@ Share the spreadsheet with `GOOGLE_SERVICE_ACCOUNT_EMAIL` as an Editor. Restrict
 
 ## 4. Deploy and initialize Superadmin
 
-Import the project from its Git repository into Vercel, add the variables above, then deploy. Once the production URL is live, open `/forgot-password`, request a link for `CLG_ADMIN_EMAIL`, and use the link to set the production password. Local SQLite accounts are not copied to Turso.
+Import the project from its Git repository into Vercel, add the variables above, then deploy. Once the production URL is live, open `/forgot-password`, request a link for `clgncrattendance.2026@gmail.com`, and use the link to set the production password. Local SQLite accounts are not copied to Turso.
 
 Redeploy after changing Vercel environment variables.

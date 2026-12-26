@@ -132,7 +132,7 @@ export function createUserImportWorkbook(options: { roles: string[]; departments
     "2. Required: First Name And Last Name.",
     "3. Optional: Middle Initial, Contact Number, Age, Address, Local Area, Department, Adult Group, Cell Group Role, Ministry, And First Timer Attendee.",
     `4. Role Dropdown Options: ${options.roles.join("; ")}. Church Member Does Not Require A Login Email.`,
-    "Superadmin Is Reserved For The Existing Protected Account And Cannot Be Assigned By Import.",
+    "Superadmin Cannot Be Assigned By Import. Only The Permanent Superadmin Can Create Another Superadmin In Manage Users.",
     "5. Email Is Optional For Church Members. Usherette, Ushering Assistant Head, And Ushering Head Need An Email For Login.",
     `6. Department Options: ${options.departments.join("; ")}. Adult Group Is Optional; Choose Mens Or Womens If Known.`,
     `7. Cell Group Role Is Optional And Defaults To N/A. Options: ${options.cellGroupStatuses.join("; ")}.`,

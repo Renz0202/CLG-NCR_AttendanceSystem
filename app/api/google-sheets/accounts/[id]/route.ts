@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { appendAttendee, deleteUserInformationRecord, listUserInformationRecords, updateUserInformationRecord } from "../../../../../lib/google-sheets";
-import { isAccountRole, type AccountRole } from "../../../../../lib/auth";
+import { isAccountRole, isProtectedAdminEmail, isSettingsAdmin, type AccountRole } from "../../../../../lib/auth";
 import { getVerifiedAccountRole } from "../../../../../lib/account-authorization";
 import { deleteActionToken, deleteAuthUser, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, saveAuthUser } from "../../../../../lib/auth-store";
 import { isEmailDeliveryConfigured, sendPasswordActionEmail } from "../../../../../lib/auth-email";
@@ -44,9 +44,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const { sheetRecord, authUser, email: existingEmail } = await findUser(params.id);
     if (!sheetRecord && !authUser) return NextResponse.json({ ok: false, error: "User not found." }, { status: 404 });
     const existingRole = authUser?.role || sheetRecord?.role || "Church Member";
-    const protectedAdminEmail = (process.env.CLG_ADMIN_EMAIL || "clgncrattendance.2026@gmail.com").trim().toLowerCase();
-    if (existingRole === "Superadmin" || existingEmail.toLowerCase() === protectedAdminEmail) {
-      return NextResponse.json({ ok: false, error: "Superadmin accounts are protected from changes." }, { status: 403 });
+    const editorEmail = (request.headers.get("x-clg-account-email") || "").trim().toLowerCase();
+    if (isProtectedAdminEmail(existingEmail) || (existingRole === "Superadmin" && (!isSettingsAdmin(editorEmail, editorRole) || existingEmail.toLowerCase() === editorEmail))) {
+      return NextResponse.json({ ok: false, error: "This administrator account is protected from changes." }, { status: 403 });
     }
     const body = await request.json() as UserDraft;
     const firstName = body.firstName?.trim() || "";
@@ -75,7 +75,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (cellGroupRole === "N/A") cellGroup = "";
 
     if (!firstName || !lastName || !role) return NextResponse.json({ ok: false, error: "Enter a first name, last name, and valid role." }, { status: 400 });
-    if (role === "Superadmin") return NextResponse.json({ ok: false, error: "Superadmin is reserved for the existing protected account." }, { status: 403 });
+    if (role === "Superadmin" && (!isSettingsAdmin(editorEmail, editorRole) || existingRole !== "Superadmin")) return NextResponse.json({ ok: false, error: "Create Superadmin accounts through Create User using the permanent account." }, { status: 403 });
     const headAssignableRoles = ["Church Member", "Usherette", "Ushering Assistant Head"];
     if (editorRole === "Ushering Head" && (!headAssignableRoles.includes(existingRole) || !headAssignableRoles.includes(role))) {
       return NextResponse.json({ ok: false, error: "Ushering Head can manage Church Member, Usherette, and Ushering Assistant Head records only." }, { status: 403 });
@@ -113,7 +113,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       const duplicateSheet = (await listUserInformationRecords()).some((record) => record.email === email && record.rowNumber !== sheetRecord?.rowNumber);
       if ((duplicateAuth && duplicateAuth.email !== authUser?.email) || duplicateSheet) return NextResponse.json({ ok: false, error: "A user with this email already exists." }, { status: 409 });
     }
-    if (isSystemRole && email === (process.env.CLG_ADMIN_EMAIL || "clgncrattendance.2026@gmail.com").trim().toLowerCase()) {
+    if (isSystemRole && isProtectedAdminEmail(email)) {
       return NextResponse.json({ ok: false, error: "The system administrator account is reserved." }, { status: 409 });
     }
 
@@ -177,11 +177,11 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
     const { sheetRecord, authUser, email } = await findUser(params.id);
     if (!sheetRecord && !authUser) return NextResponse.json({ ok: false, error: "User not found." }, { status: 404 });
     const role = authUser?.role || sheetRecord?.role;
-    if (role === "Superadmin") return NextResponse.json({ ok: false, error: "Superadmin accounts cannot be deleted." }, { status: 403 });
     if (email && email === editorEmail) return NextResponse.json({ ok: false, error: "You cannot delete your own account." }, { status: 403 });
-    if (email && email === (process.env.CLG_ADMIN_EMAIL || "clgncrattendance.2026@gmail.com").trim().toLowerCase()) {
+    if (isProtectedAdminEmail(email)) {
       return NextResponse.json({ ok: false, error: "The system administrator account is reserved." }, { status: 403 });
     }
+    if (role === "Superadmin" && !isSettingsAdmin(editorEmail, editorRole)) return NextResponse.json({ ok: false, error: "Only the permanent Superadmin can delete Superadmin accounts." }, { status: 403 });
     if (editorRole === "Ushering Head" && role !== "Church Member" && role !== "Usherette") {
       return NextResponse.json({ ok: false, error: "Ushering Head can delete Usherette and Church Member records only." }, { status: 403 });
     }

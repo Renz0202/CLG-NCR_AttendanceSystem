@@ -4,6 +4,13 @@ Last updated: December 26, 2026
 
 This document gathers the requested module changes, product decisions, and current system behavior in one place.
 
+## Superadmin Account Management
+
+- Only the verified permanent Superadmin can create another Superadmin through Create User. The new account requires email activation.
+- `clgncrattendance.2026@gmail.com` is the permanent protected account. Its profile cannot be edited or deleted through Manage Users. Only the permanent Superadmin can edit or delete other Superadmins.
+- Superadmin cannot be assigned by Excel or CSV import. Only the permanent Superadmin can resend verification to pending Superadmins.
+- System Settings and spreadsheet links remain restricted to the permanent account.
+
 ## System Name and Manual
 
 - The system name is **CLG - NCR Attendance System**. The sidebar, mobile header, browser title, account screens, installation manifest, and account emails use the shared name in `lib/app-brand.ts`.
@@ -78,8 +85,8 @@ This document gathers the requested module changes, product decisions, and curre
 
 ### Superadmin Protection
 
-- There is one protected Superadmin account. Superadmin is not an assignable role for a new account or import, and API routes reject attempts to create another one.
-- The existing Superadmin record is shown in Manage Users but cannot be edited or deleted there.
+- The permanent account `clgncrattendance.2026@gmail.com` cannot be edited or deleted in Manage Users. Only this account can create, edit, or delete other Superadmins.
+- Superadmin cannot be assigned through import. A signed-in Superadmin cannot edit or delete their own account through Manage Users.
 - Superadmin can change roles on any eligible non-protected record. Ushering Head can assign Church Member, Usherette, or Ushering Assistant Head; changing a roster-only record to a sign-in role requires a valid email and sends an activation link.
 - Ushering Assistant Head can add Church Member records and edit Church Member or Usherette information, but cannot assign roles.
 
@@ -196,7 +203,7 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 
 ## Settings access and spreadsheet privacy
 
-- System Settings and spreadsheet links are available only to the verified Superadmin whose email matches `CLG_ADMIN_EMAIL`. The server checks this identity for attendance-year changes and connection tests. Other signed-in roles receive year labels and dates without spreadsheet IDs.
+- System Settings and spreadsheet links are available only to the verified Superadmin `clgncrattendance.2026@gmail.com`. The server checks this identity for attendance-year changes and connection tests. Other signed-in roles receive year labels and dates without spreadsheet IDs.
 - The Google Sheets tab displays the server's main connection as read-only. Configure the spreadsheet ID, attendance range, and service-account credentials in the server environment or Vercel environment variables.
 - Google Drive sharing applies to the entire spreadsheet, including User Information and Attendance logs tabs. Set General access to Restricted and share with the authorized Gmail and the service account as Editor. Review and remove other existing shares in Google Drive. The app does not change Google sharing permissions.
 - Existing role-based access to user management and attendance within the app remains in place.
@@ -204,7 +211,7 @@ This section records the cumulative CLG-NCR Attendance System updates discussed 
 ## Resend verification
 
 - Manage Users offers Resend verification for pending sign-in accounts only. Church Member records and verified accounts do not show the action.
-- Only Superadmin can resend for ushering roles. The server checks the requesting role, target role, and account status.
+- Only Superadmin can resend for pending sign-in accounts, including Superadmins. The server checks the requesting role, target role, and account status.
 - Resending uses the existing activation email flow and the shared limit of three email requests per hour. A new link replaces the previous activation link and expires after 30 minutes.
 - The action appears beside Edit for eligible pending accounts. Delivery errors and rate limits are shown to the administrator. No verification email is sent until the action is selected.
 - TypeScript, Superadmin-only permission checks, and the production build passed for this revision.

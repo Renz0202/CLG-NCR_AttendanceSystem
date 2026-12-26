@@ -4,7 +4,11 @@ export const SESSION_COOKIE_NAME = "clg-ncr-password-session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8;
 export const ACCOUNT_ROLES = ["Superadmin", "Ushering Head", "Ushering Assistant Head", "Usherette", "Church Member"] as const;
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
-export const ADMIN_EMAIL = (process.env.CLG_ADMIN_EMAIL || "clgncrattendance.2026@gmail.com").trim().toLowerCase();
+export const ADMIN_EMAIL = "clgncrattendance.2026@gmail.com";
+
+export function isProtectedAdminEmail(email: string) {
+  return email.trim().toLowerCase() === ADMIN_EMAIL;
+}
 
 export function isSettingsAdmin(email: string, role: AccountRole) {
   return role === "Superadmin" && email.trim().toLowerCase() === ADMIN_EMAIL;

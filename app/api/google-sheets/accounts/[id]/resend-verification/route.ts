@@ -20,7 +20,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     const email = row ? (await listUserInformationRecords()).find((record) => record.rowNumber === Number(row[1]))?.email : accountEmail;
     const target = email ? await getAuthUser(email) : null;
     if (!target) return NextResponse.json({ ok: false, error: "No sign-in account was found for this user." }, { status: 404 });
-    if (!canResendVerification(actor, target.role)) return NextResponse.json({ ok: false, error: "Your account cannot resend verification for this role." }, { status: 403 });
+    if (!canResendVerification(actor, target.role, request.headers.get("x-clg-account-email") || "")) return NextResponse.json({ ok: false, error: "Your account cannot resend verification for this role." }, { status: 403 });
     if (target.status !== "Active" || target.emailVerified) {
       return NextResponse.json({ ok: false, error: "This account does not need email verification." }, { status: 409 });
     }

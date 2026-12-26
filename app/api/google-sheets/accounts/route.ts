@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { appendAttendee, findUserAccountByEmail, listUserInformationRecords } from "../../../../lib/google-sheets";
 import { findImportDuplicateMatches } from "../../../../lib/user-import-duplicates";
-import { isAccountRole, type AccountRole } from "../../../../lib/auth";
+import { isAccountRole, isProtectedAdminEmail, isSettingsAdmin, type AccountRole } from "../../../../lib/auth";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
 import { deleteActionToken, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, listAuthUsers, saveAuthUser } from "../../../../lib/auth-store";
 import { isEmailDeliveryConfigured, sendPasswordActionEmail } from "../../../../lib/auth-email";
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
       : viewerRole === "Ushering Assistant Head"
         ? users.filter((user) => user.role === "Church Member" || user.role === "Usherette")
         : users;
-    return NextResponse.json({ ok: true, users: visibleUsers });
+    return NextResponse.json({ ok: true, users: visibleUsers.map((user) => ({ ...user, isProtected: isProtectedAdminEmail(user.email) })) });
   } catch (error) {
     return NextResponse.json({ ok: false, error: getAccountsErrorMessage(error) }, { status: 500 });
   }
@@ -191,8 +191,8 @@ export async function POST(request: Request) {
     if (!firstName || !lastName || !isAccountRole(role)) {
       return NextResponse.json({ ok: false, error: "Enter a first name, last name, and valid role." }, { status: 400 });
     }
-    if (role === "Superadmin") {
-      return NextResponse.json({ ok: false, error: "Superadmin is reserved for the existing protected account." }, { status: 403 });
+    if (role === "Superadmin" && !isSettingsAdmin(request.headers.get("x-clg-account-email") || "", creatorRole)) {
+      return NextResponse.json({ ok: false, error: "Only the permanent Superadmin can create Superadmin accounts." }, { status: 403 });
     }
     if (creatorRole === "Ushering Head" && !["Ushering Assistant Head", "Usherette", "Church Member"].includes(role)) {
       return NextResponse.json({ ok: false, error: "Ushering Head can create Ushering Assistant Head, Usherette, and Church Member records only." }, { status: 403 });
@@ -227,7 +227,7 @@ export async function POST(request: Request) {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ ok: false, error: "Enter a valid email for an account with system access." }, { status: 400 });
     }
-    if (email === (process.env.CLG_ADMIN_EMAIL || "clgncrattendance.2026@gmail.com").trim().toLowerCase()) {
+    if (isProtectedAdminEmail(email)) {
       return NextResponse.json({ ok: false, error: "The system administrator account is reserved." }, { status: 409 });
     }
     if (await getAuthUser(email)) return NextResponse.json({ ok: false, error: "An account with this email already exists." }, { status: 409 });
