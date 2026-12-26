@@ -858,12 +858,14 @@ export default function Home() {
   function downloadUserImportTemplate() {
     const availableRoles = getAssignableAccountRoles(accountRole);
     const blob = createUserImportWorkbook({
-      roles: availableRoles,
+      roles: ["Church Member", ...availableRoles.filter((role) => role !== "Church Member")],
       departments: departmentOptions,
       adultGroups: adultGroupOptions,
       cellGroupStatuses: cellGroupRoleOptions,
       cellGroupLeaders: [...new Set([...systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map((user) => user.name), "N/A"])],
-      ministries: ministryOptions
+      ministries: ministryOptions,
+      localAreas: [...new Set([...systemUsers.map((user) => user.localArea), ...attendees.map((person) => person.localArea)].map((value) => value.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+      inviters: [...new Set(systemUsers.map((user) => user.name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

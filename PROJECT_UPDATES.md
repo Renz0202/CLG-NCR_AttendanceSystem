@@ -17,6 +17,7 @@ This document gathers the requested module changes, product decisions, and curre
 - The possible duplicate filter button has been replaced with an alert that appears only when matching names or emails are found. It shows the number of affected user records and opens a preview of the matches.
 - The preview works in light and dark modes and on smaller screens. Existing records are never deleted automatically, and server duplicate blocking remains in place.
 - The native file input stays hidden while a file is being checked or imported. This prevents the browser's file picker text from overlapping the Upload button in dark mode. Keyboard focus remains available on the control.
+- The Excel template opens on User Information and lists Church Member first in Role. Dropdowns cover Role, Local Area, Department, Adult Group, Cell Group Role, Cell Leader Name, Ministry, First Timer Attendee, and Invited By. Local areas and inviters come from the available roster when the template is downloaded.
 
 ## Version History And Credits
 

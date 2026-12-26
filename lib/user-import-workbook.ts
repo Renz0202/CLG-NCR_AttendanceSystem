@@ -39,14 +39,16 @@ function createUserInformationSheet() {
   const columns = widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("");
   const validations = [
     ["A2:A201", "RoleOptions", "Select A User Role."],
+    ["H2:H201", "LocalAreaOptions", "Select A Saved Local Area Or Type A New One."],
     ["I2:I201", "DepartmentOptions", "Select A Department."],
     ["J2:J201", "AdultGroupOptions", "Select Mens Or Womens When The Department Is Adult."],
     ["K2:K201", "CellgroupStatusOptions", "Select A Cell Group Role; Leave Blank For N/A."],
     ["L2:L201", "CellgroupLeaderOptions", "For Members, Select A Saved Leader; Leave Blank To Assign Later."],
     ["M2:M201", "MinistryOptions", "Select An Existing Ministry Or Type A New One."],
-    ["O2:O201", "FirstTimerOptions", "Choose Yes For A First-Time Attendee; Invited By Is Then Required."]
-  ].map(([range, name, prompt]) => `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="0" promptTitle="Choose A Value" prompt="${xmlEscape(prompt)}" sqref="${range}"><formula1>${name}</formula1></dataValidation>`).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:P201"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="22"/><cols>${columns}</cols><sheetData><row r="1" ht="30" customHeight="1">${headerCells}</row></sheetData><autoFilter ref="A1:P201"/><dataValidations count="7">${validations}</dataValidations><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>`;
+    ["O2:O201", "FirstTimerOptions", "Choose Yes For A First-Time Attendee; Invited By Is Then Required."],
+    ["P2:P201", "InviterOptions", "Choose A Saved Inviter Or Type The Name." ]
+  ].map(([range, name, prompt]) => `<dataValidation type="list" allowBlank="1" showDropDown="0" showInputMessage="1" showErrorMessage="0" promptTitle="Choose A Value" prompt="${xmlEscape(prompt)}" sqref="${range}"><formula1>${name}</formula1></dataValidation>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:P201"/><sheetViews><sheetView workbookViewId="0" tabSelected="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="22"/><cols>${columns}</cols><sheetData><row r="1" ht="30" customHeight="1">${headerCells}</row></sheetData><autoFilter ref="A1:P201"/><dataValidations count="9">${validations}</dataValidations><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>`;
 }
 
 function createListsSheet(lists: string[][]) {
@@ -118,28 +120,29 @@ function createStoredZip(files: Array<{ name: string; content: string }>) {
   return new Blob([...localParts, ...centralParts, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
-export function createUserImportWorkbook(options: { roles: string[]; departments: string[]; adultGroups: string[]; cellGroupStatuses: string[]; cellGroupLeaders: string[]; ministries: string[] }) {
+export function createUserImportWorkbook(options: { roles: string[]; departments: string[]; adultGroups: string[]; cellGroupStatuses: string[]; cellGroupLeaders: string[]; ministries: string[]; localAreas: string[]; inviters: string[] }) {
   const ministryOptions = [...new Set([...options.ministries, "Ushering Ministry", "Other"].filter(Boolean))];
   const cellGroupLeaderOptions = [...new Set([...options.cellGroupLeaders, "N/A"])];
   const firstTimerOptions = ["No", "Yes"];
-  const lists = [options.roles, options.departments, options.adultGroups, options.cellGroupStatuses, ministryOptions, cellGroupLeaderOptions, firstTimerOptions];
+  const lists = [options.roles, options.departments, options.adultGroups, options.cellGroupStatuses, ministryOptions, cellGroupLeaderOptions, firstTimerOptions, options.localAreas, options.inviters];
   const instructions = [
     "CLG-NCR User Import Template",
     "Instructions",
     "1. Fill In The User Information Tab. Keep Its Header Row Unchanged And Enter One User Per Row.",
     "2. Required: First Name And Last Name.",
     "3. Optional: Middle Initial, Contact Number, Age, Address, Local Area, Department, Adult Group, Cell Group Role, Ministry, And First Timer Attendee.",
-    `4. Role Dropdown Options: ${options.roles.join("; ")}.`,
+    `4. Role Dropdown Options: ${options.roles.join("; ")}. Church Member Does Not Require A Login Email.`,
     "Superadmin Is Reserved For The Existing Protected Account And Cannot Be Assigned By Import.",
     "5. Email Is Optional For Church Members. Usherette, Ushering Assistant Head, And Ushering Head Need An Email For Login.",
     `6. Department Options: ${options.departments.join("; ")}. Adult Group Is Optional; Choose Mens Or Womens If Known.`,
     `7. Cell Group Role Is Optional And Defaults To N/A. Options: ${options.cellGroupStatuses.join("; ")}.`,
     `8. Cell Leader Name Is Generated Automatically For Cellgroup Leaders; Leave It Blank For Leaders. For Members, Choose Or Enter A Saved Leader Name. Leave Blank If The Leader Is Not Registered Yet. Use N/A Only If There Is No Group. Available Leaders: ${options.cellGroupLeaders.join("; ") || "None Saved Yet"}.`,
     `9. Ministry Is Optional. Ushering Head, Ushering Assistant Head, And Usherette Are Set To Ushering Ministry Automatically. Choose Other To Type A New Ministry Name.`,
-    "10. Choose Yes For First Timer Attendee And Enter Invited By. Contact Number Is Optional For All Users.",
-    "11. Save This Workbook As .xlsx. Import Up To 200 Users At A Time; Invalid Rows Are Skipped And Reported."
+    "10. Choose Yes For First Timer Attendee And Select Or Type Invited By. Local Area Also Accepts A New Value. Contact Number Is Optional For All Users.",
+    "11. Save This Workbook As .xlsx. Import Up To 200 Users At A Time; Invalid Rows Are Skipped And Reported.",
+    "12. Dropdowns Are Available In Role, Local Area, Department, Adult Group, Cell Group Role, Cell Leader Name, Ministry, First Timer Attendee, And Invited By."
   ];
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Instructions" sheetId="1" r:id="rId1"/><sheet name="User Information" sheetId="2" r:id="rId2"/><sheet name="Lists" sheetId="3" state="hidden" r:id="rId3"/></sheets><definedNames><definedName name="RoleOptions">'Lists'!$A$1:$A$${Math.max(1, options.roles.length)}</definedName><definedName name="DepartmentOptions">'Lists'!$B$1:$B$${Math.max(1, options.departments.length)}</definedName><definedName name="AdultGroupOptions">'Lists'!$C$1:$C$${Math.max(1, options.adultGroups.length)}</definedName><definedName name="CellgroupStatusOptions">'Lists'!$D$1:$D$${Math.max(1, options.cellGroupStatuses.length)}</definedName><definedName name="MinistryOptions">'Lists'!$E$1:$E$${Math.max(1, ministryOptions.length)}</definedName><definedName name="CellgroupLeaderOptions">'Lists'!$F$1:$F$${Math.max(1, cellGroupLeaderOptions.length)}</definedName><definedName name="FirstTimerOptions">'Lists'!$G$1:$G$${firstTimerOptions.length}</definedName></definedNames><calcPr calcId="191029"/></workbook>`;
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="1"/></bookViews><sheets><sheet name="Instructions" sheetId="1" r:id="rId1"/><sheet name="User Information" sheetId="2" r:id="rId2"/><sheet name="Lists" sheetId="3" state="hidden" r:id="rId3"/></sheets><definedNames><definedName name="RoleOptions">'Lists'!$A$1:$A$${Math.max(1, options.roles.length)}</definedName><definedName name="DepartmentOptions">'Lists'!$B$1:$B$${Math.max(1, options.departments.length)}</definedName><definedName name="AdultGroupOptions">'Lists'!$C$1:$C$${Math.max(1, options.adultGroups.length)}</definedName><definedName name="CellgroupStatusOptions">'Lists'!$D$1:$D$${Math.max(1, options.cellGroupStatuses.length)}</definedName><definedName name="MinistryOptions">'Lists'!$E$1:$E$${Math.max(1, ministryOptions.length)}</definedName><definedName name="CellgroupLeaderOptions">'Lists'!$F$1:$F$${Math.max(1, cellGroupLeaderOptions.length)}</definedName><definedName name="FirstTimerOptions">'Lists'!$G$1:$G$${firstTimerOptions.length}</definedName><definedName name="LocalAreaOptions">'Lists'!$H$1:$H$${Math.max(1, options.localAreas.length)}</definedName><definedName name="InviterOptions">'Lists'!$I$1:$I$${Math.max(1, options.inviters.length)}</definedName></definedNames><calcPr calcId="191029"/></workbook>`;
   const files = [
     { name: "[Content_Types].xml", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
     { name: "_rels/.rels", content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
