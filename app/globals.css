@@ -1,5 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 
+.duplicate-user-badge { display: block; width: fit-content; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: #fff0cf; color: #744400; font-size: 11px; font-weight: 700; }
+.duplicate-user-filter { display: flex; align-items: center; gap: 7px; margin: 10px 0; font-size: 13px; cursor: pointer; }
+.duplicate-user-filter input, .user-import-preview input[type='checkbox'] { width: auto; }
+
 :root { --ink: #192333; --muted: #7f8999; --line: #e9edf3; --soft: #f7f9fc; --blue: #416dc1; --navy: #172235; --green: #4f9b76; --orange: #d99749; --red: #d95b62; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fbfcfe; color: var(--ink); font-family: 'DM Sans', Arial, sans-serif; }

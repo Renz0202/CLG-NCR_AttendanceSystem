@@ -5,6 +5,7 @@ import { getVerifiedAccountRole } from "../../../../../lib/account-authorization
 import { deleteActionToken, deleteAuthUser, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, saveAuthUser } from "../../../../../lib/auth-store";
 import { isEmailDeliveryConfigured, sendPasswordActionEmail } from "../../../../../lib/auth-email";
 import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../../../../../lib/departments";
+import { findImportDuplicateMatches } from "../../../../../lib/user-import-duplicates";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,7 @@ type UserDraft = {
   firstName?: string; lastName?: string; middleInitial?: string; email?: string; role?: string;
   age?: string; address?: string; localArea?: string; department?: string; adultGroup?: string; cellGroup?: string; ministry?: string; cellGroupRole?: string;
   contactNumber?: string; isFirstTimer?: boolean | string; invitedBy?: string;
+  duplicateReview?: { nameConfirmed?: boolean };
 };
 
 async function findUser(id: string) {
@@ -90,6 +92,18 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (contactNumber.length > 32) return NextResponse.json({ ok: false, error: "Contact numbers can be up to 32 characters." }, { status: 400 });
     if (isFirstTimer && !invitedBy) return NextResponse.json({ ok: false, error: "Enter who invited this first-time attendee." }, { status: 400 });
     if (invitedBy.length > 120) return NextResponse.json({ ok: false, error: "Inviter names can be up to 120 characters." }, { status: 400 });
+
+    if (body.duplicateReview?.nameConfirmed !== true) {
+      const nextIdentity = { firstName, lastName, email: "" };
+      const previousIdentity = { firstName: sheetRecord?.firstName || "", lastName: sheetRecord?.lastName || "", email: "" };
+      const nameChanged = !findImportDuplicateMatches([nextIdentity], [previousIdentity])[0].name;
+      if (nameChanged) {
+        const otherRecords = (await listUserInformationRecords(true)).filter((record) => record.rowNumber !== sheetRecord?.rowNumber);
+        if (findImportDuplicateMatches([nextIdentity], otherRecords)[0].name) {
+          return NextResponse.json({ ok: false, code: "POSSIBLE_DUPLICATE_NAME", error: "A user with this name already exists. Review the duplicate before saving." }, { status: 409 });
+        }
+      }
+    }
 
     const isSystemRole = role !== "Church Member";
     if (!isSystemRole) {

@@ -17,6 +17,7 @@ import { parseAttendanceRows, type AttendanceRecord } from "../lib/attendance-re
 import { canResendVerification } from "../lib/account-permissions";
 import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../lib/departments";
 import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaderAliases, userImportHeaders } from "../lib/user-import-workbook";
+import { getUserNameKey, type ImportDuplicateMatch } from "../lib/user-import-duplicates";
 import { useRouter } from "next/navigation";
 
 async function notifySuccess(message: string) {
@@ -119,7 +120,13 @@ type UserImportRow = {
   rowNumber: number;
   user: PersonalInformation;
   errors: string[];
+  duplicateName?: "existing" | "file";
+  nameConfirmed?: boolean;
 };
+
+function isImportRowReady(row: UserImportRow) {
+  return row.errors.length === 0 && (!row.duplicateName || row.nameConfirmed === true);
+}
 
 type UserImportResult = {
   imported: number;
@@ -322,6 +329,7 @@ export default function Home() {
   const [usersPage, setUsersPage] = useState(1);
   const [usersPageSize, setUsersPageSize] = useState(10);
   const [userListFilters, setUserListFilters] = useState<UserListFilters>(emptyUserListFilters);
+  const [showDuplicateUsersOnly, setShowDuplicateUsersOnly] = useState(false);
   const [showAddUser, setShowAddUser] = useState(false);
   const [usersLoadState, setUsersLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [usersError, setUsersError] = useState("");
@@ -559,9 +567,25 @@ export default function Home() {
   const selectedEntryEvent = events.find((event) => event.name === entryService);
   const selectedWeeklyEventDayMismatch = Boolean(selectedEntryEvent?.eventType === "weekly" && (!selectedEntryEvent.recurrenceDay || selectedEntryEvent.recurrenceDay !== weekdayForDate(clockNow)));
   const selectedActivityDateMismatch = Boolean(selectedEntryEvent?.eventType === "activity" && selectedEntryEvent.activityDate !== todayDateInput(clockNow));
+  const duplicateUserIds = useMemo(() => {
+    const names = new Map<string, number>();
+    const emails = new Map<string, number>();
+    for (const user of systemUsers) {
+      const name = getUserNameKey(user);
+      const email = user.email.trim().toLowerCase();
+      if (name) names.set(name, (names.get(name) || 0) + 1);
+      if (email) emails.set(email, (emails.get(email) || 0) + 1);
+    }
+    return new Set(systemUsers.filter((user) => {
+      const name = getUserNameKey(user);
+      const email = user.email.trim().toLowerCase();
+      return (name && (names.get(name) || 0) > 1) || (email && (emails.get(email) || 0) > 1);
+    }).map((user) => user.id));
+  }, [systemUsers]);
   const filteredSystemUsers = useMemo(() => {
     const terms = normalizeUserSearch(userListFilters.search).split(" ").filter(Boolean);
     return systemUsers.filter((user) => {
+      if (showDuplicateUsersOnly && !duplicateUserIds.has(user.id)) return false;
       if (userListFilters.role && user.role !== userListFilters.role) return false;
       if (userListFilters.status && user.status !== userListFilters.status) return false;
       if (userListFilters.department && user.department !== userListFilters.department) return false;
@@ -569,12 +593,12 @@ export default function Home() {
       const searchable = normalizeUserSearch([user.name, user.firstName, user.middleInitial, user.lastName, user.email, user.role, user.department, user.adultGroup, user.localArea, user.cellGroup, user.ministry, user.contactNumber].join(" "));
       return terms.every((term) => searchable.includes(term));
     });
-  }, [systemUsers, userListFilters]);
+  }, [systemUsers, userListFilters, showDuplicateUsersOnly, duplicateUserIds]);
   const userFilterOptions = useMemo(() => {
     const values = (key: "role" | "status" | "department" | "localArea") => [...new Set(systemUsers.map((user) => user[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     return { role: values("role"), status: values("status"), department: values("department"), localArea: values("localArea") };
   }, [systemUsers]);
-  const hasUserListFilters = Object.values(userListFilters).some((value) => Boolean(value.trim()));
+  const hasUserListFilters = showDuplicateUsersOnly || Object.values(userListFilters).some((value) => Boolean(value.trim()));
   const usersPageCount = Math.max(1, Math.ceil(filteredSystemUsers.length / usersPageSize));
   const usersPageOffset = (usersPage - 1) * usersPageSize;
   const paginatedUsers = useMemo(() => filteredSystemUsers.slice(usersPageOffset, usersPageOffset + usersPageSize), [filteredSystemUsers, usersPageOffset, usersPageSize]);
@@ -998,6 +1022,23 @@ export default function Home() {
         };
       });
 
+      const validRows = parsedRows.filter((row) => row.errors.length === 0);
+      if (validRows.length) {
+        const response = await fetchWithTimeout("/api/google-sheets/accounts/import-check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ users: validRows.map(({ user }) => ({ firstName: user.firstName, lastName: user.lastName, email: user.email })) })
+        });
+        const result = await response.json() as { matches?: ImportDuplicateMatch[]; error?: string };
+        if (!response.ok || !result.matches || result.matches.length !== validRows.length) {
+          throw new Error(result.error || "Could not check for duplicate users. Please try again.");
+        }
+        result.matches.forEach((match, index) => {
+          const row = validRows[index];
+          if (match.email) row.errors.push(match.email === "existing" ? "Email already exists in user records." : "Email is repeated in this file.");
+          else if (match.name) row.duplicateName = match.name;
+        });
+      }
       setUserImportFileName(file.name);
       setUserImportRows(parsedRows);
     } catch (error) {
@@ -1006,12 +1047,15 @@ export default function Home() {
   }
 
   async function importUsersFromCsv() {
-    const validRows = userImportRows.filter((row) => row.errors.length === 0);
+    const validRows = userImportRows.filter(isImportRowReady);
     if (!validRows.length) return;
     setImportingUsers(true);
     setUserImportProgress({ current: 0, total: validRows.length });
     setUserImportError("");
-    const failures = userImportRows.flatMap((row) => row.errors.map((error) => `Row ${row.rowNumber}: ${error}`));
+    const failures = userImportRows.flatMap((row) => [
+      ...row.errors.map((error) => `Row ${row.rowNumber}: ${error}`),
+      ...(row.duplicateName && !row.nameConfirmed ? [`Row ${row.rowNumber}: possible duplicate name was skipped.`] : [])
+    ]);
     let imported = 0;
 
     try {
@@ -1021,7 +1065,7 @@ export default function Home() {
           const response = await fetchWithTimeout("/api/google-sheets/accounts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(row.user)
+            body: JSON.stringify({ ...row.user, duplicateReview: { nameConfirmed: row.nameConfirmed === true } })
           });
           const result = await response.json() as { user?: { email: string }; error?: string };
           if (response.ok) {
@@ -1129,6 +1173,20 @@ export default function Home() {
     }
   }
 
+  async function submitUserWithDuplicateReview(url: string, method: "POST" | "PATCH", draft: PersonalInformation) {
+    const submit = (nameConfirmed: boolean) => fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...draft, duplicateReview: { nameConfirmed } })
+    });
+    const response = await submit(false);
+    if (response.status !== 409) return response;
+    const result = await response.clone().json().catch(() => ({})) as { code?: string };
+    if (result.code !== "POSSIBLE_DUPLICATE_NAME") return response;
+    if (!window.confirm("A user with this name already exists. Is this a different person? Select OK to save anyway.")) return null;
+    return submit(true);
+  }
+
   async function addSystemUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const info = Object.fromEntries(Object.entries(newPersonalInformation).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value])) as PersonalInformation;
@@ -1136,11 +1194,8 @@ export default function Home() {
     setSavingUser(true);
     setUsersError("");
     try {
-      const response = await fetch("/api/google-sheets/accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(info)
-      });
+      const response = await submitUserWithDuplicateReview("/api/google-sheets/accounts", "POST", info);
+      if (!response) return;
       const result = await response.json() as { user?: { email: string; name: string; role: AccountRole }; error?: string };
       if (!response.ok) {
         if (result.user) await refreshManagedUsers();
@@ -1229,11 +1284,8 @@ export default function Home() {
     setSavingUser(true);
     setUsersError("");
     try {
-      const response = await fetch(`/api/google-sheets/accounts/${encodeURIComponent(editingUser.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft)
-      });
+      const response = await submitUserWithDuplicateReview(`/api/google-sheets/accounts/${encodeURIComponent(editingUser.id)}`, "PATCH", draft);
+      if (!response) return;
       const result = await response.json() as { error?: string; warning?: string };
       if (!response.ok) throw new Error(result.error || "User could not be updated.");
       setEditingUser(null);
@@ -1356,6 +1408,7 @@ export default function Home() {
 
   function clearUserListFilters() {
     setUserListFilters(emptyUserListFilters);
+    setShowDuplicateUsersOnly(false);
     setUsersPage(1);
   }
 
@@ -1506,7 +1559,15 @@ export default function Home() {
               <section className="user-import-panel" aria-labelledby="user-import-heading">
               <div className="user-import-heading-row"><div className="module-card-heading"><h2 id="user-import-heading">Import users</h2><p>The Excel workbook has dropdowns and an Instructions tab. The CSV starts with a guide, followed by its required header row. Adult Group is optional, and usher roles are assigned Ushering Ministry automatically.</p></div><div className="user-import-controls"><button type="button" className="button secondary" onClick={downloadUserImportTemplate}>Download Excel template</button><button type="button" className="button secondary" onClick={downloadUserImportCsvTemplate}>Download CSV template</button><label className="button secondary user-import-file-button">Choose Excel or CSV file<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={loadUserImportFile} disabled={importingUsers} /></label></div></div>
                 {userImportError && <div className="login-error" role="alert">{userImportError}</div>}
-                {userImportRows.length > 0 && <div className="user-import-preview"><div className="user-import-preview-summary"><strong>{userImportFileName}</strong><span>{userImportRows.filter((row) => !row.errors.length).length} ready · {userImportRows.filter((row) => row.errors.length).length} with issues</span></div>{userImportRows.some((row) => row.errors.length > 0) && <ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>}<p className="user-import-note">Rows with issues will be skipped. System account roles receive an activation email after import.</p><div className="module-actions"><button type="button" className="button secondary" onClick={() => { setUserImportRows([]); setUserImportFileName(""); }} disabled={importingUsers}>Cancel</button><button type="button" className="button primary" onClick={importUsersFromCsv} disabled={importingUsers || userImportRows.every((row) => row.errors.length > 0)}>{importingUsers ? `Importing ${userImportProgress?.current || 0} of ${userImportProgress?.total || 0}…` : `Import ${userImportRows.filter((row) => !row.errors.length).length} users`}</button></div></div>}
+                {userImportRows.length > 0 && <div className="user-import-preview">
+                  <div className="user-import-preview-summary"><strong>{userImportFileName}</strong><span>{userImportRows.filter(isImportRowReady).length} ready · {userImportRows.filter((row) => !isImportRowReady(row)).length} skipped or awaiting review</span></div>
+                  {userImportRows.some((row) => row.errors.length > 0) && <ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>}
+                  {userImportRows.some((row) => row.duplicateName) && <ul className="user-import-errors">{userImportRows.filter((row) => row.duplicateName).map((row) => <li key={row.rowNumber}>
+                    <label><input type="checkbox" checked={Boolean(row.nameConfirmed)} disabled={importingUsers || row.errors.length > 0} onChange={(event) => { const checked = event.target.checked; setUserImportRows((rows) => rows.map((item) => item.rowNumber === row.rowNumber ? { ...item, nameConfirmed: checked } : item)); }} /> { "Row " + row.rowNumber + ": " + row.user.firstName + " " + row.user.lastName + " matches " + (row.duplicateName === "existing" ? "an existing user" : "another row in this file") + ". Import anyway if this is a different person." }</label>
+                  </li>)}</ul>}
+                  <p className="user-import-note">Duplicate emails and unconfirmed names will be skipped. System account roles receive an activation email after import.</p>
+                  <div className="module-actions"><button type="button" className="button secondary" onClick={() => { setUserImportRows([]); setUserImportFileName(""); }} disabled={importingUsers}>Cancel</button><button type="button" className="button primary" onClick={importUsersFromCsv} disabled={importingUsers || !userImportRows.some(isImportRowReady)}>{importingUsers ? "Importing " + (userImportProgress?.current || 0) + " of " + (userImportProgress?.total || 0) + "…" : "Import " + userImportRows.filter(isImportRowReady).length + " users"}</button></div>
+                </div>}
                 {userImportResult && <div className="user-import-result" role="status"><strong>{userImportResult.imported} user{userImportResult.imported === 1 ? "" : "s"} imported.</strong>{userImportResult.failures.length > 0 && <ul className="user-import-errors">{userImportResult.failures.map((failure, index) => <li key={`${index}-${failure}`}>{failure}</li>)}</ul>}</div>}
               </section>
               {usersLoadState === "loading" && <div className="empty-list-alert" role="status">Loading users…</div>}
@@ -1524,7 +1585,8 @@ export default function Home() {
                 </div>
                 <div className="users-toolbar"><strong>{systemUsers.length} user{systemUsers.length === 1 ? "" : "s"}</strong><span className="protected-account-note">Superadmin accounts are protected from changes and deletion.</span><button type="button" className="text-button" onClick={() => void refreshManagedUsers()}>Refresh list</button></div>
               {filteredSystemUsers.length === 0 ? <div className="empty-list-alert" role="status">No users match your filters.</div> : <>
-              <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong></div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{user.hasAccount && user.email && user.status === "Pending verification" && canResendVerification(accountRole, user.role) && <button type="button" className="text-button" disabled={Boolean(resendingVerificationId)} onClick={() => void resendVerification(user)}>{resendingVerificationId === user.id ? "Sending…" : "Resend verification"}</button>}{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination" data-preview-navigation><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, filteredSystemUsers.length)} of {filteredSystemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div></>}
+              <label className="duplicate-user-filter"><input type="checkbox" checked={showDuplicateUsersOnly} onChange={(event) => { setShowDuplicateUsersOnly(event.target.checked); setUsersPage(1); }} /> Show possible duplicates only ({duplicateUserIds.size})</label>
+              <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong>{duplicateUserIds.has(user.id) && <small className="duplicate-user-badge">Possible duplicate</small>}</div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{user.hasAccount && user.email && user.status === "Pending verification" && canResendVerification(accountRole, user.role) && <button type="button" className="text-button" disabled={Boolean(resendingVerificationId)} onClick={() => void resendVerification(user)}>{resendingVerificationId === user.id ? "Sending…" : "Resend verification"}</button>}{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination" data-preview-navigation><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, filteredSystemUsers.length)} of {filteredSystemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div></>}
               </>}
               {pendingDeleteUser && <div className="inline-confirm-row"><span>Delete {pendingDeleteUser.name || pendingDeleteUser.email}? Attendance history will be kept.</span><button type="button" className="button secondary" disabled={savingUser} onClick={() => setPendingDeleteUser(null)}>Cancel</button><button type="button" className="button primary" disabled={savingUser} onClick={deleteManagedUser}>{savingUser ? "Deleting…" : "Confirm delete"}</button></div>}
               {editingUser && <section className="inline-editor-panel"><div className="module-card-heading"><h2>Edit user</h2><p>Update {editingUser.name || editingUser.email || "this user"}.</p></div><form onSubmit={updateManagedUser}><UserInformationFields value={editingUserDraft} onChange={setEditingUserDraft} roleOptions={accountRole === "Ushering Assistant Head" ? [editingUser.role] : getAssignableAccountRoles(accountRole)} roleDisabled={accountRole === "Ushering Assistant Head"} leaders={systemUsers.filter((user) => user.cellGroupRole === "Cellgroup Leader").map(({ id, name, cellGroup }) => ({ id, name, cellGroup }))} inviterOptions={systemUsers.filter((user) => user.id !== editingUser.id && user.name.trim()).map(({ id, name }) => ({ id, name }))} ministryOptions={ministryOptions} customMinistry={editingMinistryCustom} onCustomMinistryChange={setEditingMinistryCustom} /><div className="module-actions"><button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className="button primary" disabled={savingUser}>{savingUser ? "Saving…" : "Save changes"}</button></div></form></section>}

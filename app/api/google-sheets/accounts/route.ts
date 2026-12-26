@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { appendAttendee, findUserAccountByEmail, listUserInformationRecords } from "../../../../lib/google-sheets";
+import { findImportDuplicateMatches } from "../../../../lib/user-import-duplicates";
 import { isAccountRole, type AccountRole } from "../../../../lib/auth";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
 import { deleteActionToken, deleteAuthUserIfUnverified, getAuthUser, issueActionToken, listAuthUsers, saveAuthUser } from "../../../../lib/auth-store";
@@ -164,6 +165,7 @@ export async function POST(request: Request) {
     const body = await request.json() as {
       firstName?: string; lastName?: string; middleInitial?: string; email?: string; role?: string;
       age?: string; address?: string; localArea?: string; department?: string; cellGroup?: string; ministry?: string;
+      duplicateReview?: { nameConfirmed?: boolean };
       cellGroupRole?: string; adultGroup?: string; contactNumber?: string; isFirstTimer?: boolean | string; invitedBy?: string;
     };
     const firstName = body.firstName?.trim() || "";
@@ -206,6 +208,12 @@ export async function POST(request: Request) {
     if (contactNumber.length > 32) return NextResponse.json({ ok: false, error: "Contact numbers can be up to 32 characters." }, { status: 400 });
     if (isFirstTimer && !invitedBy) return NextResponse.json({ ok: false, error: "Enter who invited this first-time attendee." }, { status: 400 });
     if (invitedBy.length > 120) return NextResponse.json({ ok: false, error: "Inviter names can be up to 120 characters." }, { status: 400 });
+    const records = await listUserInformationRecords(true);
+    const [match] = findImportDuplicateMatches([{ firstName, lastName, email }], records);
+    if (match.email) return NextResponse.json({ ok: false, error: "A user with this email already exists." }, { status: 409 });
+    if (match.name && body.duplicateReview?.nameConfirmed !== true) {
+      return NextResponse.json({ ok: false, code: "POSSIBLE_DUPLICATE_NAME", error: "A user with this name already exists. Review the duplicate before saving." }, { status: 409 });
+    }
     if (role === "Church Member") {
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return NextResponse.json({ ok: false, error: "Enter a valid email address." }, { status: 400 });
