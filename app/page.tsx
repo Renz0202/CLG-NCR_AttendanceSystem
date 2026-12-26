@@ -123,12 +123,10 @@ type UserImportRow = {
   rowNumber: number;
   user: PersonalInformation;
   errors: string[];
-  duplicateName?: "existing" | "file";
-  nameConfirmed?: boolean;
 };
 
 function isImportRowReady(row: UserImportRow) {
-  return row.errors.length === 0 && (!row.duplicateName || row.nameConfirmed === true);
+  return row.errors.length === 0;
 }
 
 type UserImportResult = {
@@ -1039,7 +1037,7 @@ export default function Home() {
         result.matches.forEach((match, index) => {
           const row = validRows[index];
           if (match.email) row.errors.push(match.email === "existing" ? "Email already exists in user records." : "Email is repeated in this file.");
-          else if (match.name) row.duplicateName = match.name;
+          else if (match.name) row.errors.push(match.name === "existing" ? "Duplicate name already exists. This row will be skipped." : "Name is repeated in this file. This row will be skipped.");
         });
       }
       setUserImportFileName(file.name);
@@ -1055,10 +1053,7 @@ export default function Home() {
     setImportingUsers(true);
     setUserImportProgress({ current: 0, total: validRows.length });
     setUserImportError("");
-    const failures = userImportRows.flatMap((row) => [
-      ...row.errors.map((error) => `Row ${row.rowNumber}: ${error}`),
-      ...(row.duplicateName && !row.nameConfirmed ? [`Row ${row.rowNumber}: possible duplicate name was skipped.`] : [])
-    ]);
+    const failures = userImportRows.flatMap((row) => row.errors.map((error) => `Row ${row.rowNumber}: ${error}`));
     let imported = 0;
 
     try {
@@ -1068,7 +1063,7 @@ export default function Home() {
           const response = await fetchWithTimeout("/api/google-sheets/accounts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...row.user, duplicateReview: { nameConfirmed: row.nameConfirmed === true } })
+            body: JSON.stringify(row.user)
           });
           const result = await response.json() as { user?: { email: string }; error?: string };
           if (response.ok) {
@@ -1176,18 +1171,12 @@ export default function Home() {
     }
   }
 
-  async function submitUserWithDuplicateReview(url: string, method: "POST" | "PATCH", draft: PersonalInformation) {
-    const submit = (nameConfirmed: boolean) => fetch(url, {
+  async function submitUser(url: string, method: "POST" | "PATCH", draft: PersonalInformation) {
+    return fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...draft, duplicateReview: { nameConfirmed } })
+      body: JSON.stringify(draft)
     });
-    const response = await submit(false);
-    if (response.status !== 409) return response;
-    const result = await response.clone().json().catch(() => ({})) as { code?: string };
-    if (result.code !== "POSSIBLE_DUPLICATE_NAME") return response;
-    if (!window.confirm("A user with this name already exists. Is this a different person? Select OK to save anyway.")) return null;
-    return submit(true);
   }
 
   async function addSystemUser(event: React.FormEvent<HTMLFormElement>) {
@@ -1197,8 +1186,7 @@ export default function Home() {
     setSavingUser(true);
     setUsersError("");
     try {
-      const response = await submitUserWithDuplicateReview("/api/google-sheets/accounts", "POST", info);
-      if (!response) return;
+      const response = await submitUser("/api/google-sheets/accounts", "POST", info);
       const result = await response.json() as { user?: { email: string; name: string; role: AccountRole }; error?: string };
       if (!response.ok) {
         if (result.user) await refreshManagedUsers();
@@ -1287,8 +1275,7 @@ export default function Home() {
     setSavingUser(true);
     setUsersError("");
     try {
-      const response = await submitUserWithDuplicateReview(`/api/google-sheets/accounts/${encodeURIComponent(editingUser.id)}`, "PATCH", draft);
-      if (!response) return;
+      const response = await submitUser(`/api/google-sheets/accounts/${encodeURIComponent(editingUser.id)}`, "PATCH", draft);
       const result = await response.json() as { error?: string; warning?: string };
       if (!response.ok) throw new Error(result.error || "User could not be updated.");
       setEditingUser(null);
@@ -1565,12 +1552,9 @@ export default function Home() {
               <div className="user-import-heading-row"><div className="module-card-heading"><h2 id="user-import-heading">Import users</h2><p>The Excel workbook has dropdowns and an Instructions tab. The CSV starts with a guide, followed by its required header row. Adult Group is optional, and usher roles are assigned Ushering Ministry automatically.</p></div><div className="user-import-controls"><button type="button" className="button secondary" onClick={downloadUserImportTemplate}>Download Excel template</button><button type="button" className="button secondary" onClick={downloadUserImportCsvTemplate}>Download CSV template</button><label className="button secondary user-import-file-button">Choose Excel or CSV file<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={loadUserImportFile} disabled={importingUsers} /></label></div></div>
                 {userImportError && <div className="login-error" role="alert">{userImportError}</div>}
                 {userImportRows.length > 0 && <div className="user-import-preview">
-                  <div className="user-import-preview-summary"><strong>{userImportFileName}</strong><span>{userImportRows.filter(isImportRowReady).length} ready · {userImportRows.filter((row) => !isImportRowReady(row)).length} skipped or awaiting review</span></div>
+                  <div className="user-import-preview-summary"><strong>{userImportFileName}</strong><span>{userImportRows.filter(isImportRowReady).length} ready · {userImportRows.filter((row) => !isImportRowReady(row)).length} blocked or invalid</span></div>
                   {userImportRows.some((row) => row.errors.length > 0) && <ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>}
-                  {userImportRows.some((row) => row.duplicateName) && <ul className="user-import-errors">{userImportRows.filter((row) => row.duplicateName).map((row) => <li key={row.rowNumber}>
-                    <label><input type="checkbox" checked={Boolean(row.nameConfirmed)} disabled={importingUsers || row.errors.length > 0} onChange={(event) => { const checked = event.target.checked; setUserImportRows((rows) => rows.map((item) => item.rowNumber === row.rowNumber ? { ...item, nameConfirmed: checked } : item)); }} /> { "Row " + row.rowNumber + ": " + row.user.firstName + " " + row.user.lastName + " matches " + (row.duplicateName === "existing" ? "an existing user" : "another row in this file") + ". Import anyway if this is a different person." }</label>
-                  </li>)}</ul>}
-                  <p className="user-import-note">Duplicate emails and unconfirmed names will be skipped. System account roles receive an activation email after import.</p>
+                  <p className="user-import-note">Duplicate emails and matching first and last names are blocked. Only valid rows will be imported. System account roles receive an activation email after import.</p>
                   <div className="module-actions"><button type="button" className="button secondary" onClick={() => { setUserImportRows([]); setUserImportFileName(""); }} disabled={importingUsers}>Cancel</button><button type="button" className="button primary" onClick={importUsersFromCsv} disabled={importingUsers || !userImportRows.some(isImportRowReady)}>{importingUsers ? "Importing " + (userImportProgress?.current || 0) + " of " + (userImportProgress?.total || 0) + "…" : "Import " + userImportRows.filter(isImportRowReady).length + " users"}</button></div>
                 </div>}
                 {userImportResult && <div className="user-import-result" role="status"><strong>{userImportResult.imported} user{userImportResult.imported === 1 ? "" : "s"} imported.</strong>{userImportResult.failures.length > 0 && <ul className="user-import-errors">{userImportResult.failures.map((failure, index) => <li key={`${index}-${failure}`}>{failure}</li>)}</ul>}</div>}

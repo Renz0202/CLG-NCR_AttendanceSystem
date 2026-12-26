@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { appendAttendee, readAttendeesSheet, readUserAccounts } from "../../../../lib/google-sheets";
+import { appendAttendee, listUserInformationRecords, readAttendeesSheet, readUserAccounts } from "../../../../lib/google-sheets";
+import { findImportDuplicateMatches } from "../../../../lib/user-import-duplicates";
+import { getAuthUser } from "../../../../lib/auth-store";
 import { getVerifiedAccountRole } from "../../../../lib/account-authorization";
 import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../../../../lib/departments";
 
@@ -90,6 +92,9 @@ export async function POST(request: Request) {
     const email = typeof body.email === "string" ? body.email.trim() : "";
     if (role !== "Church Member" && !email) return NextResponse.json({ ok: false, error: "Email is required for accounts with system access." }, { status: 400 });
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ ok: false, error: "Enter a valid email address." }, { status: 400 });
+    const [duplicate] = findImportDuplicateMatches([{ firstName, lastName, email }], await listUserInformationRecords(true));
+    if (duplicate.email || duplicate.name) return NextResponse.json({ ok: false, error: "A user with this email or first and last name already exists. The record was not saved." }, { status: 409 });
+    if (email && await getAuthUser(email)) return NextResponse.json({ ok: false, error: "A user with this email already exists. The record was not saved." }, { status: 409 });
     if (role !== "Church Member" && email) {
       const { users } = await readUserAccounts();
       if (users.some((user) => user.email === email.toLowerCase())) return NextResponse.json({ ok: false, error: "An account with this email already exists." }, { status: 409 });

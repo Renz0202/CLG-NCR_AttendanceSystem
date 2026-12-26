@@ -23,8 +23,9 @@ This document gathers the requested module changes, product decisions, and curre
 - **Version decision:** Keep the current version at **0.2.0**. The owner will declare **1.0.0** after the system has been used in actual operations. Do not promote the version automatically.
 - **Version history:** The account menu and footer open Version History. The page shows the loaded version, checks the server version, offers a reload when versions differ, and lists recorded milestones from the project log and Git history.
 - **Credits:** The application footer links to the version history and credits Renz Emmanuel Castro.
-- **Duplicate users:** Excel and CSV previews check existing records and other rows in the file. Duplicate emails are blocked. Matching first and last names require review before import or saving through Create User and Edit User.
+- **Duplicate users:** Excel and CSV previews block duplicate emails and matching first and last names found in existing records or earlier rows in the file. Create User and changes to an existing user's name also reject duplicates on the server. There is no import override. Existing records are not deleted.
 - **Manage Users:** Possible duplicates are marked in the list and can be filtered using the compact button with a count. Existing records are never deleted automatically.
+- **Strict duplicate blocking:** Removed the Import anyway option and name confirmation bypass. Import skips matching rows, and the server rejects duplicate names and emails before saving. Name matching ignores case and extra spaces in the first and last names. Editing an unchanged name remains possible.
 
 ## Dashboard
 

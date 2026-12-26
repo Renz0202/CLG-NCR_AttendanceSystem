@@ -1,8 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 
 .duplicate-user-badge { display: block; width: fit-content; margin-top: 4px; padding: 2px 6px; border-radius: 4px; background: #fff0cf; color: #744400; font-size: 11px; font-weight: 700; }
-.user-import-preview .user-import-errors label { display: flex; align-items: flex-start; gap: 7px; }
-.user-import-preview input[type='checkbox'] { width: 15px; height: 15px; min-width: 15px; padding: 0; margin: 2px 0 0; flex: 0 0 15px; }
 .users-toolbar-summary, .users-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .duplicate-filter-button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .duplicate-filter-button:hover, .duplicate-filter-button[aria-pressed='true'] { border-color: var(--blue); color: var(--blue); }

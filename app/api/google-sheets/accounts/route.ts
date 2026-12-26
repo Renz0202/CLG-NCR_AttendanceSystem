@@ -165,7 +165,6 @@ export async function POST(request: Request) {
     const body = await request.json() as {
       firstName?: string; lastName?: string; middleInitial?: string; email?: string; role?: string;
       age?: string; address?: string; localArea?: string; department?: string; cellGroup?: string; ministry?: string;
-      duplicateReview?: { nameConfirmed?: boolean };
       cellGroupRole?: string; adultGroup?: string; contactNumber?: string; isFirstTimer?: boolean | string; invitedBy?: string;
     };
     const firstName = body.firstName?.trim() || "";
@@ -211,8 +210,8 @@ export async function POST(request: Request) {
     const records = await listUserInformationRecords(true);
     const [match] = findImportDuplicateMatches([{ firstName, lastName, email }], records);
     if (match.email) return NextResponse.json({ ok: false, error: "A user with this email already exists." }, { status: 409 });
-    if (match.name && body.duplicateReview?.nameConfirmed !== true) {
-      return NextResponse.json({ ok: false, code: "POSSIBLE_DUPLICATE_NAME", error: "A user with this name already exists. Review the duplicate before saving." }, { status: 409 });
+    if (match.name) {
+      return NextResponse.json({ ok: false, error: "A user with this first and last name already exists. The record was not saved." }, { status: 409 });
     }
     if (role === "Church Member") {
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
