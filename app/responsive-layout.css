@@ -250,6 +250,167 @@ button {
   border-top: 0;
 }
 
+.user-import-controls .user-import-file-button {
+  gap: 8px;
+  color: #fff;
+  background: #315fb5;
+  border: 1px solid #315fb5;
+  text-transform: none;
+}
+
+.user-import-panel {
+  container: user-import / inline-size;
+}
+
+.user-import-heading-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.user-import-controls {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container user-import (max-width: 900px) {
+  .user-import-heading-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container user-import (max-width: 560px) {
+  .user-import-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .user-import-controls .user-import-file-button {
+    grid-column: 1 / -1;
+  }
+}
+
+@container user-import (max-width: 360px) {
+  .user-import-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.user-import-file-button svg {
+  flex: 0 0 auto;
+}
+
+.user-import-file-button:not([aria-disabled="true"]):hover {
+  background: #264d99;
+  border-color: #264d99;
+}
+
+.user-import-file-button:focus-within {
+  outline: 3px solid #87b4ff;
+  outline-offset: 2px;
+}
+
+.user-import-file-button[aria-disabled="true"],
+.user-import-file-button[aria-disabled="true"] input {
+  cursor: wait;
+  opacity: .7;
+}
+
+.user-import-preview-summary {
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.user-import-preview.ready-for-review .user-import-preview-summary {
+  color: #175b3a;
+  background: #e8f6ed;
+  border-color: #a6d8b7;
+}
+
+.user-import-preview.needs-review .user-import-preview-summary {
+  color: #79470d;
+  background: #fff3dc;
+  border-color: #e9c484;
+}
+
+.user-import-preview .user-import-preview-summary span {
+  color: inherit;
+}
+
+:root[data-theme="dark"] .user-import-preview.ready-for-review .user-import-preview-summary {
+  color: #a5e6bc;
+  background: #193b2b;
+  border-color: #35674a;
+}
+
+:root[data-theme="dark"] .user-import-preview.needs-review .user-import-preview-summary {
+  color: #ffd291;
+  background: #41301d;
+  border-color: #75532b;
+}
+
+.duplicate-notice {
+  margin: 0 0 14px;
+  border: 1px solid #e7c687;
+  border-radius: 8px;
+  background: #fff7e7;
+  color: #704611;
+}
+
+.duplicate-notice > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.duplicate-notice > summary::-webkit-details-marker { display: none; }
+.duplicate-notice > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.duplicate-notice-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #f5dba8;
+  font-weight: 800;
+}
+
+.duplicate-notice-text { display: grid; flex: 1 1 220px; gap: 3px; }
+.duplicate-notice-text strong, .duplicate-notice-action { font-size: 12px; font-weight: 700; }
+.duplicate-notice-text span { font-size: 11px; line-height: 1.5; }
+.duplicate-notice-action { text-decoration: underline; text-underline-offset: 3px; }
+.duplicate-notice[open] .duplicate-notice-action { text-decoration: none; }
+
+.duplicate-notice-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  max-height: 380px;
+  overflow: auto;
+  padding: 0 14px 14px;
+}
+
+.duplicate-notice-group { padding: 10px; border: 1px solid #e7c687; border-radius: 6px; }
+.duplicate-notice-group > strong { font-size: 11px; }
+.duplicate-notice-group ul { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }
+.duplicate-notice-group li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.duplicate-notice-group li span { font-size: 12px; font-weight: 700; }
+.duplicate-notice-group li small { font-size: 11px; }
+
+:root[data-theme="dark"] .duplicate-notice {
+  color: #ffda9c;
+  background: #392d1c;
+  border-color: #75582d;
+}
+
+:root[data-theme="dark"] .duplicate-notice-icon { background: #60451e; }
+:root[data-theme="dark"] .duplicate-notice-group { border-color: #75582d; }
+:root[data-theme="dark"] .duplicate-user-badge { background: #49371f; color: #ffd291; }
+
 .brand-subtitle {
   font-size: 11px;
   letter-spacing: .03em;

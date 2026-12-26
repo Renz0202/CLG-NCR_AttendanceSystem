@@ -19,9 +19,10 @@ export const APP_RELEASES: AppRelease[] = [
     changes: [
       "Unified the system name as CLG - NCR Attendance System across the app and installation screens.",
       "Excel and CSV imports block duplicate emails and matching first and last names before saving.",
-      "Manage Users identifies possible duplicates and lets you filter the list for review.",
+      "Manage Users shows an alert and a preview when records have matching names or emails.",
       "Creating or editing a user blocks matching names and duplicate email addresses.",
-      "The duplicate filter uses a compact button with a count and works in light and dark modes.",
+      "The duplicate alert shows the number of affected users and works in light and dark modes.",
+      "The import control uses a blue Upload button with file review status and a responsive layout.",
       "Added version history, update checks, and project credits."
     ]
   },

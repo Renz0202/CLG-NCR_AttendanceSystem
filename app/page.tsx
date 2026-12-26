@@ -330,7 +330,6 @@ export default function Home() {
   const [usersPage, setUsersPage] = useState(1);
   const [usersPageSize, setUsersPageSize] = useState(10);
   const [userListFilters, setUserListFilters] = useState<UserListFilters>(emptyUserListFilters);
-  const [showDuplicateUsersOnly, setShowDuplicateUsersOnly] = useState(false);
   const [showAddUser, setShowAddUser] = useState(false);
   const [usersLoadState, setUsersLoadState] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [usersError, setUsersError] = useState("");
@@ -339,6 +338,7 @@ export default function Home() {
   const [userImportRows, setUserImportRows] = useState<UserImportRow[]>([]);
   const [userImportFileName, setUserImportFileName] = useState("");
   const [userImportError, setUserImportError] = useState("");
+  const [validatingImportFile, setValidatingImportFile] = useState(false);
   const [userImportResult, setUserImportResult] = useState<UserImportResult | null>(null);
   const [importingUsers, setImportingUsers] = useState(false);
   const [userImportProgress, setUserImportProgress] = useState<{ current: number; total: number } | null>(null);
@@ -568,25 +568,35 @@ export default function Home() {
   const selectedEntryEvent = events.find((event) => event.name === entryService);
   const selectedWeeklyEventDayMismatch = Boolean(selectedEntryEvent?.eventType === "weekly" && (!selectedEntryEvent.recurrenceDay || selectedEntryEvent.recurrenceDay !== weekdayForDate(clockNow)));
   const selectedActivityDateMismatch = Boolean(selectedEntryEvent?.eventType === "activity" && selectedEntryEvent.activityDate !== todayDateInput(clockNow));
-  const duplicateUserIds = useMemo(() => {
-    const names = new Map<string, number>();
-    const emails = new Map<string, number>();
+  const duplicateUserGroups = useMemo(() => {
+    const matches = new Map<string, { reason: string; users: SystemUser[] }>();
     for (const user of systemUsers) {
-      const name = getUserNameKey(user);
-      const email = user.email.trim().toLowerCase();
-      if (name) names.set(name, (names.get(name) || 0) + 1);
-      if (email) emails.set(email, (emails.get(email) || 0) + 1);
+      const keys = [
+        { key: getUserNameKey(user), reason: "Matching name" },
+        { key: user.email.trim().toLowerCase(), reason: "Matching email" }
+      ];
+      for (const { key, reason } of keys) {
+        if (!key) continue;
+        const matchKey = JSON.stringify([reason, key]);
+        const group: { reason: string; users: SystemUser[] } = matches.get(matchKey) || { reason, users: [] };
+        group.users.push(user);
+        matches.set(matchKey, group);
+      }
     }
-    return new Set(systemUsers.filter((user) => {
-      const name = getUserNameKey(user);
-      const email = user.email.trim().toLowerCase();
-      return (name && (names.get(name) || 0) > 1) || (email && (emails.get(email) || 0) > 1);
-    }).map((user) => user.id));
+    const groups = new Map<string, { reasons: string[]; users: SystemUser[] }>();
+    for (const group of matches.values()) {
+      if (group.users.length < 2) continue;
+      const key = JSON.stringify(group.users.map((user) => user.id).sort());
+      const existing = groups.get(key);
+      if (existing) existing.reasons.push(group.reason);
+      else groups.set(key, { reasons: [group.reason], users: group.users });
+    }
+    return [...groups.entries()].map(([id, group]) => ({ id, ...group }));
   }, [systemUsers]);
+  const duplicateUserIds = useMemo(() => new Set(duplicateUserGroups.flatMap((group) => group.users.map((user) => user.id))), [duplicateUserGroups]);
   const filteredSystemUsers = useMemo(() => {
     const terms = normalizeUserSearch(userListFilters.search).split(" ").filter(Boolean);
     return systemUsers.filter((user) => {
-      if (showDuplicateUsersOnly && !duplicateUserIds.has(user.id)) return false;
       if (userListFilters.role && user.role !== userListFilters.role) return false;
       if (userListFilters.status && user.status !== userListFilters.status) return false;
       if (userListFilters.department && user.department !== userListFilters.department) return false;
@@ -594,12 +604,12 @@ export default function Home() {
       const searchable = normalizeUserSearch([user.name, user.firstName, user.middleInitial, user.lastName, user.email, user.role, user.department, user.adultGroup, user.localArea, user.cellGroup, user.ministry, user.contactNumber].join(" "));
       return terms.every((term) => searchable.includes(term));
     });
-  }, [systemUsers, userListFilters, showDuplicateUsersOnly, duplicateUserIds]);
+  }, [systemUsers, userListFilters]);
   const userFilterOptions = useMemo(() => {
     const values = (key: "role" | "status" | "department" | "localArea") => [...new Set(systemUsers.map((user) => user[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     return { role: values("role"), status: values("status"), department: values("department"), localArea: values("localArea") };
   }, [systemUsers]);
-  const hasUserListFilters = showDuplicateUsersOnly || Object.values(userListFilters).some((value) => Boolean(value.trim()));
+  const hasUserListFilters = Object.values(userListFilters).some((value) => Boolean(value.trim()));
   const usersPageCount = Math.max(1, Math.ceil(filteredSystemUsers.length / usersPageSize));
   const usersPageOffset = (usersPage - 1) * usersPageSize;
   const paginatedUsers = useMemo(() => filteredSystemUsers.slice(usersPageOffset, usersPageOffset + usersPageSize), [filteredSystemUsers, usersPageOffset, usersPageSize]);
@@ -907,6 +917,7 @@ export default function Home() {
       return;
     }
 
+    setValidatingImportFile(true);
     try {
       const normalizeHeader = (header: string) => header.trim().toLowerCase().replace(/\s+/g, " ");
       const records = isExcel
@@ -1044,6 +1055,8 @@ export default function Home() {
       setUserImportRows(parsedRows);
     } catch (error) {
       setUserImportError(error instanceof Error ? error.message : "The file could not be read. Use the provided Excel template or a comma-separated CSV file.");
+    } finally {
+      setValidatingImportFile(false);
     }
   }
 
@@ -1398,7 +1411,6 @@ export default function Home() {
 
   function clearUserListFilters() {
     setUserListFilters(emptyUserListFilters);
-    setShowDuplicateUsersOnly(false);
     setUsersPage(1);
   }
 
@@ -1549,10 +1561,11 @@ export default function Home() {
             <section className="module-page-card users-page-card">
               {usersLoadState === "unavailable" ? <div className="login-error" role="alert">{usersError || "Users could not be loaded. Check the Google Sheets connection."}</div> : usersError && <div className="login-error" role="alert">{usersError}</div>}
               <section className="user-import-panel" aria-labelledby="user-import-heading">
-              <div className="user-import-heading-row"><div className="module-card-heading"><h2 id="user-import-heading">Import users</h2><p>The Excel workbook has dropdowns and an Instructions tab. The CSV starts with a guide, followed by its required header row. Adult Group is optional, and usher roles are assigned Ushering Ministry automatically.</p></div><div className="user-import-controls"><button type="button" className="button secondary" onClick={downloadUserImportTemplate}>Download Excel template</button><button type="button" className="button secondary" onClick={downloadUserImportCsvTemplate}>Download CSV template</button><label className="button secondary user-import-file-button">Choose Excel or CSV file<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={loadUserImportFile} disabled={importingUsers} /></label></div></div>
+              <div className="user-import-heading-row"><div className="module-card-heading"><h2 id="user-import-heading">Import users</h2><p>The Excel workbook has dropdowns and an Instructions tab. The CSV starts with a guide, followed by its required header row. Adult Group is optional, and usher roles are assigned Ushering Ministry automatically.</p></div><div className="user-import-controls"><button type="button" className="button secondary" onClick={downloadUserImportTemplate}>Download Excel template</button><button type="button" className="button secondary" onClick={downloadUserImportCsvTemplate}>Download CSV template</button><label className="button user-import-file-button" aria-disabled={importingUsers || validatingImportFile}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 16v4h14v-4" /></svg>{validatingImportFile ? "Checking file…" : "Upload Excel or CSV"}<input type="file" aria-label="Upload Excel or CSV" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={loadUserImportFile} disabled={importingUsers || validatingImportFile} /></label></div></div>
                 {userImportError && <div className="login-error" role="alert">{userImportError}</div>}
-                {userImportRows.length > 0 && <div className="user-import-preview">
-                  <div className="user-import-preview-summary"><strong>{userImportFileName}</strong><span>{userImportRows.filter(isImportRowReady).length} ready · {userImportRows.filter((row) => !isImportRowReady(row)).length} blocked or invalid</span></div>
+                {validatingImportFile && <p className="user-import-note" role="status">Checking the file and looking for duplicate users…</p>}
+                {userImportRows.length > 0 && <div className={"user-import-preview" + (userImportRows.some((row) => !isImportRowReady(row)) ? " needs-review" : " ready-for-review")}>
+                  <div className="user-import-preview-summary" role="status"><strong>{userImportFileName}</strong><span>{userImportRows.filter(isImportRowReady).length} ready · {userImportRows.filter((row) => !isImportRowReady(row)).length} blocked or invalid</span></div>
                   {userImportRows.some((row) => row.errors.length > 0) && <ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>}
                   <p className="user-import-note">Duplicate emails and matching first and last names are blocked. Only valid rows will be imported. System account roles receive an activation email after import.</p>
                   <div className="module-actions"><button type="button" className="button secondary" onClick={() => { setUserImportRows([]); setUserImportFileName(""); }} disabled={importingUsers}>Cancel</button><button type="button" className="button primary" onClick={importUsersFromCsv} disabled={importingUsers || !userImportRows.some(isImportRowReady)}>{importingUsers ? "Importing " + (userImportProgress?.current || 0) + " of " + (userImportProgress?.total || 0) + "…" : "Import " + userImportRows.filter(isImportRowReady).length + " users"}</button></div>
@@ -1575,13 +1588,23 @@ export default function Home() {
                 <div className="users-toolbar">
                   <div className="users-toolbar-summary">
                     <strong>{systemUsers.length} user{systemUsers.length === 1 ? "" : "s"}</strong>
-                    <button type="button" className="duplicate-filter-button" aria-pressed={showDuplicateUsersOnly} disabled={duplicateUserIds.size === 0 && !showDuplicateUsersOnly} onClick={() => { setShowDuplicateUsersOnly((active) => !active); setUsersPage(1); }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-                      Possible duplicates <span className="duplicate-filter-count">{duplicateUserIds.size}</span>
-                    </button>
+
                   </div>
                   <div className="users-toolbar-actions"><span className="protected-account-note">Superadmin accounts are protected from changes and deletion.</span><button type="button" className="text-button" onClick={() => void refreshManagedUsers()}>Refresh list</button></div>
                 </div>
+              {duplicateUserIds.size > 0 && <details className="duplicate-notice" data-preview-navigation>
+                <summary>
+                  <span className="duplicate-notice-icon" aria-hidden="true">!</span>
+                  <span className="duplicate-notice-text" role="status"><strong>Possible duplicates found</strong><span>{duplicateUserIds.size} user{duplicateUserIds.size === 1 ? "" : "s"} with a matching name or email. Review before making changes.</span></span>
+                  <span className="duplicate-notice-action">Preview matches</span>
+                </summary>
+                <div className="duplicate-notice-groups">
+                  {duplicateUserGroups.map((group) => <section className="duplicate-notice-group" key={group.id}>
+                    <strong>{group.reasons.join(" and ")}</strong>
+                    <ul>{group.users.map((user) => <li key={user.id}><span>{user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email}</span><small>{[user.role, user.email, user.localArea].filter(Boolean).join(" · ")}</small></li>)}</ul>
+                  </section>)}
+                </div>
+              </details>}
               {filteredSystemUsers.length === 0 ? <div className="empty-list-alert" role="status">No users match your filters.</div> : <>
               <div className="table-wrap user-table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Contact Number</th><th>First Timer</th><th>Invited By</th><th>Department</th><th>Local area</th><th>Cellgroup</th><th>Ministry</th><th>Status</th><th>Actions</th></tr></thead><tbody>{paginatedUsers.map((user) => <tr key={user.id}><td><div className="person-cell"><div className="avatar table-avatar">{initials(user.name || user.email || user.role)}</div><div><strong>{user.name || user.email || user.role}</strong>{duplicateUserIds.has(user.id) && <small className="duplicate-user-badge">Possible duplicate</small>}</div></div></td><td>{user.role}</td><td>{user.email || "—"}</td><td>{user.contactNumber || "—"}</td><td>{user.isFirstTimer ? "Yes" : "No"}</td><td>{user.invitedBy || "—"}</td><td>{user.department === "Adult" && user.adultGroup ? `${user.department} - ${user.adultGroup}` : user.department || "—"}</td><td>{user.localArea || "—"}</td><td>{getManagedUserCellGroupLabel(user)}</td><td>{user.ministry || "—"}</td><td><span className="user-status">{user.status}</span></td><td>{user.role === "Superadmin" ? <span className="protected-user-badge" title="Superadmin accounts are protected from changes and deletion.">Protected</span> : <div className="user-row-actions"><button type="button" className="text-button" onClick={() => startEditingUser(user)}>Edit</button>{user.hasAccount && user.email && user.status === "Pending verification" && canResendVerification(accountRole, user.role) && <button type="button" className="text-button" disabled={Boolean(resendingVerificationId)} onClick={() => void resendVerification(user)}>{resendingVerificationId === user.id ? "Sending…" : "Resend verification"}</button>}{accountRole !== "Ushering Assistant Head" && !(accountRole === "Ushering Head" && user.role === "Ushering Assistant Head") && <button type="button" className="event-delete-button" disabled={user.email.toLowerCase() === accountEmail.toLowerCase()} onClick={() => setPendingDeleteUser(user)}>Delete</button>}</div>}</td></tr>)}</tbody></table></div><div className="users-pagination" data-preview-navigation><span>Showing {usersPageOffset + 1}–{Math.min(usersPageOffset + usersPageSize, filteredSystemUsers.length)} of {filteredSystemUsers.length} users</span><label>Rows per page<select value={usersPageSize} onChange={(event) => { setUsersPageSize(Number(event.target.value)); setUsersPage(1); }}>{[10, 25, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><div className="users-pagination-buttons"><button type="button" className="button secondary" disabled={usersPage <= 1} onClick={() => setUsersPage((page) => Math.max(1, page - 1))}>Previous</button><span>Page {usersPage} of {usersPageCount}</span><button type="button" className="button secondary" disabled={usersPage >= usersPageCount} onClick={() => setUsersPage((page) => Math.min(usersPageCount, page + 1))}>Next</button></div></div></>}
               </>}

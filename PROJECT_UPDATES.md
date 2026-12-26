@@ -10,6 +10,13 @@ This document gathers the requested module changes, product decisions, and curre
 - The Word and PDF user manuals in `output` include the current workflows and system name.
 - Existing installations may need to accept a name update from the browser. If the old name remains, reinstalling from the updated site applies the new name.
 
+## Manage Users Upload and Duplicate Review
+
+- The import control is labeled **Upload Excel or CSV** and uses a blue button with an upload icon. The download buttons retain their existing style.
+- The three buttons sit together when space permits and wrap for smaller screens. File validation shows a checking message, a green review summary for valid rows, an amber summary when rows need review, and an error message for invalid files.
+- The possible duplicate filter button has been replaced with an alert that appears only when matching names or emails are found. It shows the number of affected user records and opens a preview of the matches.
+- The preview works in light and dark modes and on smaller screens. Existing records are never deleted automatically, and server duplicate blocking remains in place.
+
 ## Version History And Credits
 
 - Version History is available from the account menu and the version link in the footer.
@@ -24,7 +31,7 @@ This document gathers the requested module changes, product decisions, and curre
 - **Version history:** The account menu and footer open Version History. The page shows the loaded version, checks the server version, offers a reload when versions differ, and lists recorded milestones from the project log and Git history.
 - **Credits:** The application footer links to the version history and credits Renz Emmanuel Castro.
 - **Duplicate users:** Excel and CSV previews block duplicate emails and matching first and last names found in existing records or earlier rows in the file. Create User and changes to an existing user's name also reject duplicates on the server. There is no import override. Existing records are not deleted.
-- **Manage Users:** Possible duplicates are marked in the list and can be filtered using the compact button with a count. Existing records are never deleted automatically.
+- **Manage Users:** Possible duplicates are marked in the list. The current alert shows the affected user count and lets users preview matches. Existing records are never deleted automatically.
 - **Strict duplicate blocking:** Removed the Import anyway option and name confirmation bypass. Import skips matching rows, and the server rejects duplicate names and emails before saving. Name matching ignores case and extra spaces in the first and last names. Editing an unchanged name remains possible.
 
 ## Dashboard
