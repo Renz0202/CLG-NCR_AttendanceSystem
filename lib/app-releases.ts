@@ -23,6 +23,7 @@ export const APP_RELEASES: AppRelease[] = [
       "Creating or editing a user blocks matching names and duplicate email addresses.",
       "The duplicate alert shows the number of affected users and works in light and dark modes.",
       "The import control uses a blue Upload button with file review status and a responsive layout.",
+      "Fixed the Upload button so browser file picker text stays hidden during validation and import.",
       "Added version history, update checks, and project credits."
     ]
   },

@@ -306,8 +306,7 @@ button {
   outline-offset: 2px;
 }
 
-.user-import-file-button[aria-disabled="true"],
-.user-import-file-button[aria-disabled="true"] input {
+.user-import-file-button[aria-disabled="true"] {
   cursor: wait;
   opacity: .7;
 }

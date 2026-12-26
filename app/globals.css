@@ -355,7 +355,19 @@ td { padding: 17px 22px; }
 .user-import-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); align-content: start; align-items: stretch; gap: 9px; min-width: 0; }
 .user-import-controls .button { width: 100%; min-width: 0; margin: 0; justify-content: center; text-align: center; white-space: normal; }
 .user-import-file-button { position: relative; display: inline-flex; justify-content: center; align-items: center; overflow: hidden; cursor: pointer; }
-.user-import-file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.user-import-file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+}
 .user-import-preview, .user-import-result { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .user-import-preview-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--ink); font-size: 11px; }
 .user-import-preview-summary span, .user-import-note { color: var(--muted); font-size: 11px; }
