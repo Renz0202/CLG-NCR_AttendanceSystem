@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { usePWAInstall } from "./PWAInstallProvider";
+import { APP_NAME } from "../../lib/app-brand";
 
 export default function InstallAppButton() {
   const { installPrompt, isInstalled, platform, promptInstall } = usePWAInstall();
@@ -48,7 +49,7 @@ export default function InstallAppButton() {
       >
         <div className="install-help-content">
           <button type="button" className="install-help-close" onClick={() => dialogRef.current?.close()} aria-label="Close installation help">×</button>
-          <h2 id="install-help-title">Install CLG-NCR Attendance System</h2>
+          <h2 id="install-help-title">Install {APP_NAME}</h2>
           <p>Add the system to your device for quick, app-like access.</p>
           {platform === "ios" ? (
             <ol>

@@ -17,6 +17,7 @@ export const APP_RELEASES: AppRelease[] = [
     version: APP_VERSION,
     date: "2026-12-26",
     changes: [
+      "Unified the system name as CLG - NCR Attendance System across the app and installation screens.",
       "Excel and CSV imports check for duplicate emails and possible duplicate names before saving.",
       "Manage Users identifies possible duplicates and lets you filter the list for review.",
       "Creating or editing a user checks for duplicate names and email addresses.",

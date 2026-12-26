@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { APP_RELEASES, APP_VERSION, compareAppVersions } from "../../lib/app-releases";
+import { APP_NAME } from "../../lib/app-brand";
 
 type UpdateStatus = "checking" | "current" | "available" | "different" | "error";
 
@@ -56,7 +57,7 @@ export default function VersionHistory() {
     <div className="page-heading"><div><div className="eyebrow">System information</div><h1>Version history</h1><p>View the current version and changes to the attendance system.</p></div></div>
     <div className="version-overview">
       <section className="version-card version-current-card" aria-labelledby="version-current-title">
-        <div className="version-brand"><Image src="/clg-logo-ncr-icon.png" alt="" width={58} height={58} /><div><div className="version-kicker">CLG-NCR Attendance System</div><h2 id="version-current-title">Version {APP_VERSION}</h2><p>Version loaded in this browser</p></div></div>
+        <div className="version-brand"><Image src="/clg-logo-ncr-icon.png" alt="" width={58} height={58} /><div><div className="version-kicker">{APP_NAME}</div><h2 id="version-current-title">Version {APP_VERSION}</h2><p>Version loaded in this browser</p></div></div>
         <div className="version-status" role="status" aria-live="polite"><strong>Update status</strong><span>{statusText}</span>{checkedAt && <small>Last checked at {checkedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small>}</div>
         <div className="version-actions"><button type="button" className="button primary" disabled={status === "checking"} onClick={() => void checkForUpdates()}>Check for updates</button>
           {(status === "available" || status === "different") && <button type="button" className="button secondary" onClick={() => window.location.reload()}>Reload app</button>}

@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
+import { APP_NAME } from "../lib/app-brand";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "CLG-NCR Attendance System",
-    short_name: "CLG-NCR",
+    name: APP_NAME,
+    short_name: APP_NAME,
     description: "Attendance monitoring for the Church of the Living God - NCR.",
     start_url: "/",
     scope: "/",

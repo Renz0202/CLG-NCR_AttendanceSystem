@@ -249,3 +249,25 @@ button {
   padding-top: 0;
   border-top: 0;
 }
+
+.brand-subtitle {
+  font-size: 11px;
+  letter-spacing: .03em;
+}
+
+@media (max-width: 720px) {
+  .topbar-leading {
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .topbar-actions {
+    flex: 0 0 auto;
+  }
+
+  .mobile-brand {
+    font-size: 13px;
+    line-height: 1.25;
+    overflow-wrap: normal;
+  }
+}

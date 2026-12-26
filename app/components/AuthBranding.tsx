@@ -1,5 +1,6 @@
 import Image from "next/image";
 import clgLogo from "../../asset/img/CLG LOGO NCR copy.png";
+import { APP_NAME } from "../../lib/app-brand";
 
 // Shared source of truth for branding used on authentication pages.
 export default function AuthBranding() {
@@ -10,7 +11,7 @@ export default function AuthBranding() {
           <Image src={clgLogo} alt="CLG logo" width={112} height={112} priority />
         </div>
         <div className="eyebrow light">CHURCH OF THE LIVING GOD - NCR</div>
-        <h1>Attendance System</h1>
+        <h1>{APP_NAME}</h1>
         <blockquote className="login-verse">
           “If I am delayed, you will know how people ought to conduct themselves in God’s household, which is the CHURCH OF THE LIVING GOD, the pillar and foundation of the truth.”
           <cite>— 1 Timothy 3:15</cite>

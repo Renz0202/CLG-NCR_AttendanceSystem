@@ -6,10 +6,11 @@ import "./responsive-layout.css";
 import "alertifyjs/build/css/alertify.min.css";
 import "alertifyjs/build/css/themes/default.min.css";
 import { PWAInstallProvider } from "./components/PWAInstallProvider";
+import { APP_NAME } from "../lib/app-brand";
 
 export const metadata: Metadata = {
-  title: "CLG-NCR Attendance Monitoring",
-  description: "Attendance Monitoring Dashboard For CLG-NCR.",
+  title: APP_NAME,
+  description: `${APP_NAME} for the Church of the Living God, NCR.`,
   icons: {
     icon: "/clg-logo-ncr-icon.png",
     shortcut: "/clg-logo-ncr-icon.png",
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "CLG-NCR",
+    title: APP_NAME,
     statusBarStyle: "default"
   }
 };

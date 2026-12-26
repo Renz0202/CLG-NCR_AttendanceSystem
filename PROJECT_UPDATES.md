@@ -1,8 +1,14 @@
-# CLG-NCR Attendance Monitoring — Project Updates
+# CLG - NCR Attendance System — Project Updates
 
 Last updated: December 26, 2026
 
 This document gathers the requested module changes, product decisions, and current system behavior in one place.
+
+## System Name and Manual
+
+- The system name is **CLG - NCR Attendance System**. The sidebar, mobile header, browser title, account screens, installation manifest, and account emails use the shared name in `lib/app-brand.ts`.
+- The Word and PDF user manuals in `output` include the current workflows and system name.
+- Existing installations may need to accept a name update from the browser. If the old name remains, reinstalling from the updated site applies the new name.
 
 ## Version History And Credits
 
