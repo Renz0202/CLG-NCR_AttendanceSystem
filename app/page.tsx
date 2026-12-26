@@ -18,7 +18,7 @@ import { parseAttendanceRows, type AttendanceRecord } from "../lib/attendance-re
 import { canResendVerification } from "../lib/account-permissions";
 import { DEPARTMENT_OPTIONS, normalizeDepartment } from "../lib/departments";
 import { createUserImportWorkbook, parseUserImportWorkbook, userImportHeaderAliases, userImportHeaders } from "../lib/user-import-workbook";
-import { getUserNameKey, type ImportDuplicateMatch } from "../lib/user-import-duplicates";
+import { findImportDuplicateMatches, getUserNameKey, type ImportDuplicateMatch } from "../lib/user-import-duplicates";
 import { APP_BRAND, APP_TYPE, APP_NAME } from "../lib/app-brand";
 import { APP_CREDIT_NAME, APP_VERSION } from "../lib/app-releases";
 import { useRouter } from "next/navigation";
@@ -944,8 +944,8 @@ export default function Home() {
         setUserImportError("The file has no user rows yet. Add users below the header row in User Information and upload it again.");
         return;
       }
-      if (dataRows.length > 200) {
-        setUserImportError("Import up to 200 users at a time.");
+      if (dataRows.length > 2000) {
+        setUserImportError("Import up to 2,000 users per file. Split larger files into separate uploads.");
         return;
       }
 
@@ -1039,20 +1039,28 @@ export default function Home() {
 
       const validRows = parsedRows.filter((row) => row.errors.length === 0);
       if (validRows.length) {
-        const response = await fetchWithTimeout("/api/google-sheets/accounts/import-check", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ users: validRows.map(({ user }) => ({ firstName: user.firstName, lastName: user.lastName, email: user.email })) })
+        const identities = validRows.map(({ user }) => ({ firstName: user.firstName, lastName: user.lastName, email: user.email }));
+        const fileMatches = findImportDuplicateMatches(identities, []);
+        fileMatches.forEach((match, index) => {
+          if (match.email || match.name) validRows[index].errors.push("Name or email is repeated in this file.");
         });
-        const result = await response.json() as { matches?: ImportDuplicateMatch[]; error?: string };
-        if (!response.ok || !result.matches || result.matches.length !== validRows.length) {
-          throw new Error(result.error || "Could not check for duplicate users. Please try again.");
-        }
-        result.matches.forEach((match, index) => {
-          const row = validRows[index];
+        const toCheck = validRows.filter((row) => row.errors.length === 0);
+        for (let start = 0; start < toCheck.length; start += 200) {
+          const batch = toCheck.slice(start, start + 200);
+          const response = await fetchWithTimeout("/api/google-sheets/accounts/import-check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ users: batch.map(({ user }) => ({ firstName: user.firstName, lastName: user.lastName, email: user.email })) })
+          });
+          const result = await response.json() as { matches?: ImportDuplicateMatch[]; error?: string };
+          if (!response.ok || !result.matches || result.matches.length !== batch.length) throw new Error(result.error || "Could not check for duplicate users. Please try again.");
+          result.matches.forEach((match, index) => {
+          const row = batch[index];
           if (match.email) row.errors.push(match.email === "existing" ? "Email already exists in user records." : "Email is repeated in this file.");
           else if (match.name) row.errors.push(match.name === "existing" ? "Duplicate name already exists. This row will be skipped." : "Name is repeated in this file. This row will be skipped.");
-        });
+          });
+          if (start + 200 < toCheck.length) await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        }
       }
       setUserImportFileName(file.name);
       setUserImportRows(parsedRows);
@@ -1073,30 +1081,34 @@ export default function Home() {
     let imported = 0;
 
     try {
-      for (const [index, row] of validRows.entries()) {
-        setUserImportProgress({ current: index + 1, total: validRows.length });
+      for (let index = 0; index < validRows.length;) {
+        const batch = [validRows[index]];
+        const batchLimit = validRows[index].user.role === "Church Member" ? 50 : 5;
+        while (batch.length < batchLimit && index + batch.length < validRows.length && (validRows[index + batch.length].user.role === "Church Member") === (batchLimit === 50)) {
+          batch.push(validRows[index + batch.length]);
+        }
         try {
-          const response = await fetchWithTimeout("/api/google-sheets/accounts", {
+          const response = await fetchWithTimeout("/api/google-sheets/accounts/import-batch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(row.user)
-          });
-          const result = await response.json() as { user?: { email: string }; error?: string };
-          if (response.ok) {
-            imported += 1;
-          } else if (result.user) {
-            imported += 1;
-            failures.push(`Row ${row.rowNumber}: user was added, but the activation email could not be sent.`);
-          } else {
-            failures.push(`Row ${row.rowNumber}: ${result.error || "User could not be imported."}`);
-            if (/the caller does not have permission/i.test(result.error || "")) break;
+            body: JSON.stringify({ users: batch.map((row) => row.user) })
+          }, 75000);
+          const result = await response.json() as { outcomes?: { imported: boolean; error?: string }[]; error?: string };
+          if (!response.ok || !result.outcomes || result.outcomes.length !== batch.length) {
+            failures.push(`Import stopped near row ${batch[0].rowNumber}: ${result.error || "Batch could not be confirmed."} Re-upload to check duplicates before retrying.`);
+            break;
           }
+          result.outcomes.forEach((outcome, offset) => {
+            if (outcome.imported) imported += 1;
+            if (outcome.error || !outcome.imported) failures.push(`Row ${batch[offset].rowNumber}: ${outcome.error || "User could not be imported."}`);
+          });
         } catch (error) {
-          failures.push(error instanceof Error && error.name === "AbortError"
-            ? `Row ${row.rowNumber}: saving timed out. Import stopped; check Google Sheets access and connection.`
-            : `Row ${row.rowNumber}: network error while saving this user.`);
-          if (error instanceof Error && error.name === "AbortError") break;
+          failures.push(`Import stopped near row ${batch[0].rowNumber}. The batch could not be confirmed. Re-upload to check duplicates before retrying.`);
+          break;
         }
+        index += batch.length;
+        setUserImportProgress({ current: index, total: validRows.length });
+        if (index < validRows.length) await new Promise((resolve) => window.setTimeout(resolve, 5000));
       }
       setUserImportResult({ imported, failures });
       setUserImportRows([]);
@@ -1108,6 +1120,16 @@ export default function Home() {
       setImportingUsers(false);
       setUserImportProgress(null);
     }
+  }
+
+  function downloadImportIssues(issues: string[]) {
+    const blob = new Blob([issues.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "CLG-NCR-Import-Issues.txt";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function refreshAttendeeRoster() {
@@ -1569,11 +1591,11 @@ export default function Home() {
                 {validatingImportFile && <p className="user-import-note" role="status">Checking the file and looking for duplicate users…</p>}
                 {userImportRows.length > 0 && <div className={"user-import-preview" + (userImportRows.some((row) => !isImportRowReady(row)) ? " needs-review" : " ready-for-review")}>
                   <div className="user-import-preview-summary" role="status"><strong>{userImportFileName}</strong><span>{userImportRows.filter(isImportRowReady).length} ready · {userImportRows.filter((row) => !isImportRowReady(row)).length} blocked or invalid</span></div>
-                  {userImportRows.some((row) => row.errors.length > 0) && <ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>}
-                  <p className="user-import-note">Duplicate emails and matching first and last names are blocked. Only valid rows will be imported. System account roles receive an activation email after import.</p>
+                  {userImportRows.some((row) => row.errors.length > 0) && <><ul className="user-import-errors">{userImportRows.filter((row) => row.errors.length > 0).slice(0, 50).map((row) => <li key={row.rowNumber}><strong>Row {row.rowNumber}:</strong> {row.errors.join(" ")}</li>)}</ul>{userImportRows.filter((row) => row.errors.length > 0).length > 50 && <button type="button" className="text-button" onClick={() => downloadImportIssues(userImportRows.filter((row) => row.errors.length > 0).map((row) => `Row ${row.rowNumber}: ${row.errors.join(" ")}`))}>Download all row issues</button>}</>}
+                  <p className="user-import-note">Up to 2,000 users per file. Valid rows are imported automatically in batches. Keep this page open until processing finishes. Duplicate names and emails are blocked.</p>
                   <div className="module-actions"><button type="button" className="button secondary" onClick={() => { setUserImportRows([]); setUserImportFileName(""); }} disabled={importingUsers}>Cancel</button><button type="button" className="button primary" onClick={importUsersFromCsv} disabled={importingUsers || !userImportRows.some(isImportRowReady)}>{importingUsers ? "Importing " + (userImportProgress?.current || 0) + " of " + (userImportProgress?.total || 0) + "…" : "Import " + userImportRows.filter(isImportRowReady).length + " users"}</button></div>
                 </div>}
-                {userImportResult && <div className="user-import-result" role="status"><strong>{userImportResult.imported} user{userImportResult.imported === 1 ? "" : "s"} imported.</strong>{userImportResult.failures.length > 0 && <ul className="user-import-errors">{userImportResult.failures.map((failure, index) => <li key={`${index}-${failure}`}>{failure}</li>)}</ul>}</div>}
+                {userImportResult && <div className="user-import-result" role="status"><strong>{userImportResult.imported} user{userImportResult.imported === 1 ? "" : "s"} imported.</strong>{userImportResult.failures.length > 0 && <><ul className="user-import-errors">{userImportResult.failures.slice(0, 50).map((failure, index) => <li key={`${index}-${failure}`}>{failure}</li>)}</ul>{userImportResult.failures.length > 50 && <button type="button" className="text-button" onClick={() => downloadImportIssues(userImportResult.failures)}>Download all import issues</button>}</>}</div>}
               </section>
               {usersLoadState === "loading" && <div className="empty-list-alert" role="status">Loading users…</div>}
               {usersLoadState === "loaded" && systemUsers.length === 0 && <div className="empty-list-alert" role="status">No users found.</div>}

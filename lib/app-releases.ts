@@ -17,6 +17,7 @@ export const APP_RELEASES: AppRelease[] = [
     version: APP_VERSION,
     date: "2026-12-26",
     changes: [
+      "Excel and CSV imports support up to 2,000 rows per file with automatic batch processing and duplicate checks.",
       "Only the permanent Superadmin can create, edit, or delete additional Superadmin accounts. The permanent account remains protected.",
       "Unified the system name as CLG - NCR Attendance System across the app and installation screens.",
       "Excel and CSV imports block duplicate emails and matching first and last names before saving.",

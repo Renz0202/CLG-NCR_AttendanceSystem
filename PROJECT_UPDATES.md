@@ -11,6 +11,12 @@ This document gathers the requested module changes, product decisions, and curre
 - Superadmin cannot be assigned by Excel or CSV import. Only the permanent Superadmin can resend verification to pending Superadmins.
 - System Settings and spreadsheet links remain restricted to the permanent account.
 
+## Larger User Imports
+
+- Excel and CSV accept up to 2,000 user rows per file, with a 2 MB file-size limit. The Excel template provides dropdowns through row 2,001.
+- The browser checks duplicates across the entire file and against existing records in groups of 200. Imports run automatically in batches of up to 50 church members or 5 sign-in accounts, with progress shown in the page.
+- Keep the page open during import. If a batch cannot be confirmed, re-upload the file to check duplicates before retrying. Pending accounts can receive another verification email from Manage Users.
+
 ## System Name and Manual
 
 - The system name is **CLG - NCR Attendance System**. The sidebar, mobile header, browser title, account screens, installation manifest, and account emails use the shared name in `lib/app-brand.ts`.
@@ -81,7 +87,7 @@ This document gathers the requested module changes, product decisions, and curre
 - Department choices are Adult, Young People, Young Professional, and Children. Existing Youth, Young Pro, and Kids records display with the updated labels. Adult Group is optional and appears only when Adult is selected; if entered, it must be Mens or Womens.
 - Cell Group Role choices are Cellgroup Leader, Cellgroup Member, and N/A. A Cellgroup Leader's name is generated from their personal name and appears as an option when assigning a Cellgroup Member. The form does not show a redundant Cell Leader Name field for leaders. Members select a saved leader or leave the leader blank until it is registered. One **Cell Leader Name** sheet column stores the leader's own name for leaders and the selected leader for members; there is no separate Cell Group Leader column.
 - Ushering Head, Ushering Assistant Head, and Usherette are automatically assigned to Ushering Ministry in the form, import parser, and server API. Other users select from saved ministries; **Other** allows entry of a new ministry name.
-- The Excel and CSV import flows accept up to 200 users at a time, preview/validate rows, and report invalid rows. Contact Number is optional; setting First Timer Attendee to Yes requires Invited By. The user table has an explicit empty state when there are no users.
+- The Excel and CSV import flows accept up to 2,000 users per file, preview/validate rows, and report invalid rows. Contact Number is optional; setting First Timer Attendee to Yes requires Invited By. The user table has an explicit empty state when there are no users.
 
 ### Superadmin Protection
 

@@ -222,17 +222,24 @@ export async function prepareAttendanceYearSpreadsheet(label: string, existingId
 }
 
 export async function appendAttendee(values: string[]) {
+  return appendAttendees([values]);
+}
+
+export async function appendAttendees(values: string[][]) {
   const sheets = getSheetsClient();
   const userInformationTitle = await ensureAttendeeHeaders(sheets);
   const range = `${quoteSheetTitle(userInformationTitle)}!A1:P10000`;
-  const row = [...values];
-  if (row[13]?.trim()) row[13] = `'${row[13].trim()}`;
+  const rows = values.map((values) => {
+    const row = [...values];
+    if (row[13]?.trim()) row[13] = `'${row[13].trim()}`;
+    return row;
+  });
   return sheets.spreadsheets.values.append({
     spreadsheetId,
     range,
     valueInputOption: "USER_ENTERED",
     insertDataOption: "INSERT_ROWS",
-    requestBody: { values: [row] }
+    requestBody: { values: rows }
   });
 }
 

@@ -207,6 +207,13 @@ export async function listAuthUsers() {
     .filter((user): user is AuthUser => user !== null);
 }
 
+export async function createAuthUser(input: { email: string; name: string; role: AccountRole }) {
+  const connection = getConnection();
+  await ensureSchema(connection);
+  const now = Date.now();
+  await execute(connection, "INSERT INTO auth_users(email, full_name, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)", [normalizeEmail(input.email), input.name.trim(), input.role, "Active", now, now]);
+}
+
 export async function saveAuthUser(input: { email: string; name: string; role: AccountRole; status?: AuthUser["status"] }) {
   const connection = getConnection();
   await ensureSchema(connection);
